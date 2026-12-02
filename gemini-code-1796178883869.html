@@ -1,0 +1,566 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>線上許願聖誕樹</title>
+  <style>
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+      -webkit-tap-highlight-color: transparent;
+    }
+
+    html, body {
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      background: radial-gradient(circle at 50% 25%, #16293d 0%, #09111a 100%);
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Noto Sans TC", sans-serif;
+      color: #fff;
+      user-select: none;
+    }
+
+    #canvas-container {
+      width: 100%;
+      height: 100%;
+      touch-action: none; /* 防止手機滑動時觸發頁面捲動或下拉重整 */
+    }
+
+    /* 頂部標題區 */
+    .header-ui {
+      position: fixed;
+      top: 16px;
+      left: 16px;
+      right: 16px;
+      pointer-events: none;
+      display: flex;
+      justify-content: space-between;
+      align-items: flex-start;
+      z-index: 10;
+    }
+
+    .title-box {
+      background: rgba(15, 25, 38, 0.72);
+      backdrop-filter: blur(8px);
+      -webkit-backdrop-filter: blur(8px);
+      padding: 12px 16px;
+      border-radius: 14px;
+      border: 1px solid rgba(255, 255, 255, 0.15);
+    }
+
+    .title-box h1 {
+      font-size: 18px;
+      font-weight: 700;
+      letter-spacing: 0.5px;
+      color: #ffd86b;
+    }
+
+    .title-box p {
+      font-size: 12px;
+      color: #cbd5e1;
+      margin-top: 4px;
+    }
+
+    /* 底部操作提示 */
+    .footer-hint {
+      position: fixed;
+      bottom: 20px;
+      left: 50%;
+      transform: translateX(-50%);
+      background: rgba(15, 25, 38, 0.75);
+      backdrop-filter: blur(8px);
+      -webkit-backdrop-filter: blur(8px);
+      padding: 8px 16px;
+      border-radius: 999px;
+      font-size: 13px;
+      color: #e2e8f0;
+      border: 1px solid rgba(255, 255, 255, 0.15);
+      white-space: nowrap;
+      pointer-events: none;
+      z-index: 10;
+    }
+
+    /* 許願小卡彈窗遮罩 */
+    .modal-overlay {
+      position: fixed;
+      inset: 0;
+      background: rgba(0, 0, 0, 0.65);
+      backdrop-filter: blur(4px);
+      -webkit-backdrop-filter: blur(4px);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 20px;
+      opacity: 0;
+      pointer-events: none;
+      transition: opacity 0.25s ease;
+      z-index: 30;
+    }
+
+    .modal-overlay.active {
+      opacity: 1;
+      pointer-events: auto;
+    }
+
+    /* 許願小卡本體 */
+    .wish-card {
+      width: 100%;
+      max-width: 340px;
+      background: linear-gradient(145deg, #fffdf7 0%, #f7efe1 100%);
+      color: #2c221e;
+      border-radius: 18px;
+      padding: 24px 22px 20px;
+      box-shadow: 0 20px 45px rgba(0, 0, 0, 0.45);
+      border: 2px solid #d4af37;
+      position: relative;
+      transform: translateY(16px) scale(0.96);
+      transition: transform 0.25s ease;
+    }
+
+    .modal-overlay.active .wish-card {
+      transform: translateY(0) scale(1);
+    }
+
+    .card-badge {
+      display: inline-block;
+      background: #b91c1c;
+      color: #fff;
+      font-size: 11px;
+      font-weight: 600;
+      padding: 3px 10px;
+      border-radius: 999px;
+      margin-bottom: 12px;
+      letter-spacing: 0.5px;
+    }
+
+    .card-message {
+      font-size: 16px;
+      line-height: 1.65;
+      color: #1f2937;
+      min-height: 90px;
+      white-space: pre-wrap;
+      margin-bottom: 18px;
+    }
+
+    .card-footer {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      border-top: 1px dashed #cbbba0;
+      padding-top: 12px;
+      font-size: 13px;
+      color: #6b5b4b;
+    }
+
+    .card-author {
+      font-weight: 700;
+      color: #8b261d;
+    }
+
+    .close-btn {
+      margin-top: 16px;
+      width: 100%;
+      padding: 11px;
+      border: none;
+      border-radius: 10px;
+      background: #1e3a2f;
+      color: #fff;
+      font-size: 15px;
+      font-weight: 600;
+      cursor: pointer;
+    }
+
+    .close-btn:active {
+      background: #142820;
+    }
+
+    /* 載入錯誤提示 */
+    #error-box {
+      display: none;
+      position: fixed;
+      top: 50%;
+      left: 50%;
+      transform: translate(-50%, -50%);
+      background: rgba(153, 27, 27, 0.92);
+      padding: 16px 20px;
+      border-radius: 12px;
+      font-size: 14px;
+      text-align: center;
+      max-width: 85%;
+      z-index: 50;
+    }
+  </style>
+</head>
+<body>
+
+  <div class="header-ui">
+    <div class="title-box">
+      <h1>🎄 線上許願聖誕樹</h1>
+      <p>點擊樹上發光的小卡掛點，查看大家的祝福</p>
+    </div>
+  </div>
+
+  <div id="canvas-container"></div>
+
+  <div class="footer-hint">👆 左右滑動旋轉聖誕樹 ・ 點擊卡片查看內容</div>
+
+  <div id="error-box"></div>
+
+  <!-- 許願小卡彈窗 -->
+  <div class="modal-overlay" id="card-modal">
+    <div class="wish-card">
+      <div class="card-badge" id="modal-tag">許願小卡 #01</div>
+      <div class="card-message" id="modal-message">祝福內容載入中...</div>
+      <div class="card-footer">
+        <span class="card-author" id="modal-author">From: 匿名</span>
+        <span id="modal-date">2026/12</span>
+      </div>
+      <button class="close-btn" id="close-modal-btn">關閉小卡</button>
+    </div>
+  </div>
+
+  <!-- 使用 ES Module 載入 Three.js -->
+  <script type="importmap">
+    {
+      "imports": {
+        "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js",
+        "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"
+      }
+    }
+  </script>
+
+  <script type="module">
+    import * as THREE from 'three';
+    import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+
+    // ==========================================
+    // 1. 許願小卡資料區（可自由新增或修改這裡的內容）
+    // y: 高度 (1.2 ~ 5.0 之間), angle: 水平角度 (0 ~ 360 度)
+    // ==========================================
+    const wishCards = [
+      {
+        id: '01',
+        author: '陳同學',
+        date: '12/01',
+        message: '希望今年所有考試都能順利通過，家人朋友都平安健康、天天開心！',
+        y: 4.5,
+        angle: 20,
+        color: '#ff4d4d'
+      },
+      {
+        id: '02',
+        author: '林老師',
+        date: '12/02',
+        message: '願大家在新的一年都能保持好奇心與熱情，找到自己熱愛的方向！',
+        y: 3.8,
+        angle: 95,
+        color: '#ffd166'
+      },
+      {
+        id: '03',
+        author: '多多',
+        date: '12/02',
+        message: '汪！希望每天都有吃不完的肉乾，還有跟主人一起出去玩！',
+        y: 3.1,
+        angle: 170,
+        color: '#4cc9f0'
+      },
+      {
+        id: '04',
+        author: '張先生',
+        date: '12/03',
+        message: '祝大家聖誕快樂！雖然不能到現場，但在線上也能感受到滿滿的溫暖。',
+        y: 2.5,
+        angle: 245,
+        color: '#f72585'
+      },
+      {
+        id: '05',
+        author: '王小姐',
+        date: '12/04',
+        message: '希望明年能順利出國旅行，一切平安順心，心想事成！',
+        y: 1.8,
+        angle: 315,
+        color: '#80ed99'
+      },
+      {
+        id: '06',
+        author: '匿名祝福',
+        date: '12/05',
+        message: '願看到這張卡片的你，在接下來的日子裡都能被溫柔以待 ✨',
+        y: 3.4,
+        angle: 35,
+        color: '#ff9f1c'
+      }
+    ];
+
+    const errorBox = document.getElementById('error-box');
+    function showError(msg) {
+      errorBox.style.display = 'block';
+      errorBox.textContent = msg;
+    }
+
+    try {
+      const container = document.getElementById('canvas-container');
+
+      // 場景與相機
+      const scene = new THREE.Scene();
+      scene.fog = new THREE.FogExp2(0x0b1522, 0.035);
+
+      const camera = new THREE.PerspectiveCamera(
+        45,
+        window.innerWidth / window.innerHeight,
+        0.1,
+        100
+      );
+      camera.position.set(0, 3.2, 9.5);
+
+      // 渲染器（針對手機優化：關閉高耗能陰影貼圖、限制像素倍率）
+      const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
+      renderer.setSize(window.innerWidth, window.innerHeight);
+      renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+      container.appendChild(renderer.domElement);
+
+      // 控制器：鎖定垂直角度，僅允許水平 360 度旋轉
+      const controls = new OrbitControls(camera, renderer.domElement);
+      controls.target.set(0, 3.0, 0);
+      controls.enableDamping = true;
+      controls.dampingFactor = 0.06;
+      controls.enablePan = false;
+      controls.minDistance = 5.5;
+      controls.maxDistance = 13;
+
+      // 關鍵設定：將最小與最大極角設為相同，鎖死垂直翻轉，只能水平 360 度轉動
+      const fixedPolarAngle = Math.PI / 2 - 0.05; // 略微平視角度
+      controls.minPolarAngle = fixedPolarAngle;
+      controls.maxPolarAngle = fixedPolarAngle;
+      controls.update();
+
+      // 燈光設計（輕量且立體）
+      const ambientLight = new THREE.AmbientLight(0xffffff, 0.85);
+      scene.add(ambientLight);
+
+      const dirLight = new THREE.DirectionalLight(0xfff4d6, 1.4);
+      dirLight.position.set(5, 10, 7);
+      scene.add(dirLight);
+
+      const backLight = new THREE.DirectionalLight(0x6ea8fe, 0.6);
+      backLight.position.set(-5, 4, -6);
+      scene.add(backLight);
+
+      // 建立聖誕樹群組
+      const treeGroup = new THREE.Group();
+      scene.add(treeGroup);
+
+      // 1. 樹幹
+      const trunkGeo = new THREE.CylinderGeometry(0.35, 0.5, 1.4, 16);
+      const trunkMat = new THREE.MeshStandardMaterial({ color: 0x4a2e1b, roughness: 0.9 });
+      const trunk = new THREE.Mesh(trunkGeo, trunkMat);
+      trunk.position.y = 0.7;
+      treeGroup.add(trunk);
+
+      // 2. 底座雪地圓盤
+      const baseGeo = new THREE.CylinderGeometry(2.6, 2.8, 0.25, 32);
+      const baseMat = new THREE.MeshStandardMaterial({ color: 0xe2e8f0, roughness: 0.7 });
+      const base = new THREE.Mesh(baseGeo, baseMat);
+      base.position.y = 0.12;
+      treeGroup.add(base);
+
+      // 3. 聖誕樹多層樹冠
+      const foliageMat = new THREE.MeshStandardMaterial({
+        color: 0x165b33,
+        roughness: 0.75,
+        metalness: 0.05
+      });
+
+      const layers = [
+        { radius: 2.2, height: 2.2, y: 2.1 },
+        { radius: 1.75, height: 2.0, y: 3.2 },
+        { radius: 1.3, height: 1.8, y: 4.2 },
+        { radius: 0.85, height: 1.5, y: 5.05 }
+      ];
+
+      layers.forEach(layer => {
+        const coneGeo = new THREE.ConeGeometry(layer.radius, layer.height, 24);
+        const cone = new THREE.Mesh(coneGeo, foliageMat);
+        cone.position.y = layer.y;
+        treeGroup.add(cone);
+      });
+
+      // 4. 樹頂星星
+      const starGeo = new THREE.OctahedronGeometry(0.42, 0);
+      const starMat = new THREE.MeshStandardMaterial({
+        color: 0xffd700,
+        emissive: 0xffaa00,
+        emissiveIntensity: 0.6,
+        roughness: 0.2
+      });
+      const topStar = new THREE.Mesh(starGeo, starMat);
+      topStar.position.y = 6.0;
+      treeGroup.add(topStar);
+
+      // 5. 裝飾小燈泡（純視覺點綴）
+      const decoGeo = new THREE.SphereGeometry(0.08, 12, 12);
+      const decoColors = [0xffd166, 0xffffff, 0xff6b6b];
+      for (let i = 0; i < 36; i++) {
+        const y = 1.4 + (i / 36) * 4.1;
+        const maxR = 2.15 * (1 - (y - 1.2) / 4.8);
+        const theta = i * 2.4;
+        const decoMat = new THREE.MeshStandardMaterial({
+          color: decoColors[i % decoColors.length],
+          emissive: decoColors[i % decoColors.length],
+          emissiveIntensity: 0.4
+        });
+        const bulb = new THREE.Mesh(decoGeo, decoMat);
+        bulb.position.set(
+          Math.cos(theta) * (maxR + 0.05),
+          y,
+          Math.sin(theta) * (maxR + 0.05)
+        );
+        treeGroup.add(bulb);
+      }
+
+      // 6. 建立可點擊的「許願小卡掛點」
+      const cardMeshes = [];
+      const cardGroup = new THREE.Group();
+      treeGroup.add(cardGroup);
+
+      // 卡片幾何形狀（長方形小卡 + 發光外框）
+      const cardPlaneGeo = new THREE.BoxGeometry(0.32, 0.42, 0.04);
+      const hitAreaGeo = new THREE.SphereGeometry(0.36, 12, 12); // 加大隱形觸控範圍，手機更好點
+
+      wishCards.forEach((data) => {
+        const holder = new THREE.Group();
+
+        // 根據高度計算該位置樹冠外緣半徑，讓小卡剛好掛在樹枝表面
+        const normalizedH = Math.max(0, Math.min(1, (data.y - 1.2) / 4.7));
+        const surfaceRadius = 2.25 * (1 - normalizedH * 0.85) + 0.18;
+        const rad = THREE.MathUtils.degToRad(data.angle);
+
+        holder.position.set(
+          Math.cos(rad) * surfaceRadius,
+          data.y,
+          Math.sin(rad) * surfaceRadius
+        );
+
+        // 讓小卡正面朝外
+        holder.lookAt(
+          Math.cos(rad) * (surfaceRadius + 2),
+          data.y,
+          Math.sin(rad) * (surfaceRadius + 2)
+        );
+
+        // 可見的許願小卡網格
+        const cardMat = new THREE.MeshStandardMaterial({
+          color: data.color,
+          emissive: data.color,
+          emissiveIntensity: 0.35,
+          roughness: 0.3
+        });
+        const cardMesh = new THREE.Mesh(cardPlaneGeo, cardMat);
+        holder.add(cardMesh);
+
+        // 隱形放大觸控球體（提升手機點擊成功率）
+        const hitMat = new THREE.MeshBasicMaterial({ visible: false });
+        const hitMesh = new THREE.Mesh(hitAreaGeo, hitMat);
+        hitMesh.userData = { cardData: data, visualMesh: cardMesh };
+        holder.add(hitMesh);
+
+        cardMeshes.push(hitMesh);
+        cardGroup.add(holder);
+      });
+
+      // ==========================================
+      // 7. 手機觸控與點擊偵測（區分滑動旋轉 vs 點擊開啟）
+      // ==========================================
+      const raycaster = new THREE.Raycaster();
+      const pointer = new THREE.Vector2();
+      let downPos = { x: 0, y: 0 };
+      let downTime = 0;
+
+      const modal = document.getElementById('card-modal');
+      const modalTag = document.getElementById('modal-tag');
+      const modalMessage = document.getElementById('modal-message');
+      const modalAuthor = document.getElementById('modal-author');
+      const modalDate = document.getElementById('modal-date');
+      const closeModalBtn = document.getElementById('close-modal-btn');
+
+      function openWishCard(data) {
+        modalTag.textContent = `許願小卡 #${data.id}`;
+        modalMessage.textContent = data.message;
+        modalAuthor.textContent = `From: ${data.author}`;
+        modalDate.textContent = data.date;
+        modal.classList.add('active');
+      }
+
+      closeModalBtn.addEventListener('click', () => {
+        modal.classList.remove('active');
+      });
+
+      modal.addEventListener('click', (e) => {
+        if (e.target === modal) {
+          modal.classList.remove('active');
+        }
+      });
+
+      renderer.domElement.addEventListener('pointerdown', (e) => {
+        downPos = { x: e.clientX, y: e.clientY };
+        downTime = performance.now();
+      });
+
+      renderer.domElement.addEventListener('pointerup', (e) => {
+        if (modal.classList.contains('active')) return;
+
+        const moveDist = Math.hypot(e.clientX - downPos.x, e.clientY - downPos.y);
+        const elapsed = performance.now() - downTime;
+
+        // 只有手指移動距離小於 10px 且按壓時間小於 400ms 才視為「點擊」
+        if (moveDist < 10 && elapsed < 400) {
+          const rect = renderer.domElement.getBoundingClientRect();
+          pointer.x = ((e.clientX - rect.left) / rect.width) * 2 - 1;
+          pointer.y = -((e.clientY - rect.top) / rect.height) * 2 + 1;
+
+          raycaster.setFromCamera(pointer, camera);
+          const intersects = raycaster.intersectObjects(cardMeshes, false);
+
+          if (intersects.length > 0) {
+            const selected = intersects[0].object.userData.cardData;
+            openWishCard(selected);
+          }
+        }
+      });
+
+      // 視窗尺寸自適應
+      window.addEventListener('resize', () => {
+        camera.aspect = window.innerWidth / window.innerHeight;
+        camera.updateProjectionMatrix();
+        renderer.setSize(window.innerWidth, window.innerHeight);
+      });
+
+      // 動畫迴圈
+      const clock = new THREE.Clock();
+      function animate() {
+        requestAnimationFrame(animate);
+        const t = clock.getElapsedTime();
+
+        // 樹頂星星微幅旋轉
+        topStar.rotation.y = t * 1.2;
+
+        // 許願小卡輕微呼吸晃動，提示可點擊
+        cardGroup.children.forEach((holder, idx) => {
+          holder.rotation.z = Math.sin(t * 2.2 + idx) * 0.08;
+        });
+
+        controls.update();
+        renderer.render(scene, camera);
+      }
+
+      animate();
+    } catch (err) {
+      showError('3D 場景載入發生錯誤：' + err.message);
+    }
+  </script>
+</body>
+</html>
