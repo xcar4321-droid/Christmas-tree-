@@ -249,6 +249,7 @@
     .submit-claim-btn {
       background: #b91c1c;
       color: #fff;
+      margin-bottom: 8px;
     }
 
     .close-btn {
@@ -330,7 +331,7 @@
 
     const GOOGLE_FORM_URL = 'https://forms.gle/8pozPPvPjnM4DuAk8';
     const GOOGLE_SHEET_CSV_URL = 'https://docs.google.com/spreadsheets/d/e/2PACX-1vSIZ7UzjvwML4QrJRP5f5ga4rWVmrdeRAE5UmFkEUYn0KXwN3_SJxEeqO-nH4DlruFYndqplwTWJGUY/pub?output=csv';
-    const APPS_SCRIPT_URL = 'https://script.google.com/macros/s/AKfycbwuDMu2HlETUYvbPNGwJqUcYJcXLs2ln5EQXB-4j3z7QNKBIdmESh4wsk-H4_wXgRu93Q/exec';
+    const APPS_SCRIPT_URL = 'https://script.google.com/macros/s/AKfycby2Vo4SJkqGs6lUgrTnAUewwwjX5zpEpUPQDB2kXTxaPo1TaHAeEEIxb42HZ9Zer0l6fA/exec';
 
     document.getElementById('open-form-btn').href = GOOGLE_FORM_URL;
 
@@ -638,7 +639,7 @@
         } else {
           modalStatus.textContent = '待認領';
           modalStatus.className = 'status-pill status-available';
-          openClaimBtn.style.display = 'block';
+          openClaimBtn.style.display = claimBox.classList.contains('active') ? 'none' : 'block';
         }
       }
 
@@ -649,12 +650,14 @@
         modalMessage.textContent = data.reason;
         claimerEmailInput.value = '';
         claimFeedback.textContent = '';
+        claimFeedback.style.color = '#b91c1c';
         claimBox.classList.remove('active');
         syncModalStatusUI(data);
         modal.classList.add('active');
       }
 
       openClaimBtn.addEventListener('click', () => {
+        openClaimBtn.style.display = 'none';
         claimBox.classList.add('active');
         claimerEmailInput.focus();
       });
@@ -664,11 +667,13 @@
 
         const email = claimerEmailInput.value.trim();
         if (!email || !email.includes('@')) {
+          claimFeedback.style.color = '#b91c1c';
           claimFeedback.textContent = '請輸入正確的 Email 格式。';
           return;
         }
 
         if (!APPS_SCRIPT_URL || APPS_SCRIPT_URL.includes('你的AppsScript部署ID')) {
+          claimFeedback.style.color = '#b91c1c';
           claimFeedback.textContent = '尚未設定 Google Apps Script 網址，無法寄出卡片。';
           return;
         }
@@ -689,6 +694,7 @@
 
           const result = await res.json();
           if (!result.ok) {
+            claimFeedback.style.color = '#b91c1c';
             claimFeedback.textContent = result.message || '認領失敗，請稍後再試。';
           } else {
             currentSelectedCard.claimed = true;
@@ -699,6 +705,7 @@
             renderWishCardsOnTree(buildPositionedCards(positionedCards));
           }
         } catch (err) {
+          claimFeedback.style.color = '#b91c1c';
           claimFeedback.textContent = '連線失敗，請確認 Apps Script 部署網址與「所有人」權限設定。';
         } finally {
           submitClaimBtn.disabled = false;
