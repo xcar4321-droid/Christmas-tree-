@@ -25,10 +25,10 @@
     #canvas-container {
       width: 100%;
       height: 100%;
-      touch-action: none; /* 防止手機滑動時觸發頁面捲動或下拉重整 */
+      touch-action: none;
     }
 
-    /* 頂部標題區 */
+    /* 頂部標題區與填寫按鈕 */
     .header-ui {
       position: fixed;
       top: 16px;
@@ -38,6 +38,7 @@
       display: flex;
       justify-content: space-between;
       align-items: flex-start;
+      gap: 10px;
       z-index: 10;
     }
 
@@ -61,6 +62,24 @@
       font-size: 12px;
       color: #cbd5e1;
       margin-top: 4px;
+    }
+
+    .wish-btn {
+      pointer-events: auto;
+      background: linear-gradient(135deg, #e11d48 0%, #be123c 100%);
+      color: #fff;
+      text-decoration: none;
+      font-size: 13px;
+      font-weight: 700;
+      padding: 10px 14px;
+      border-radius: 12px;
+      border: 1px solid rgba(255, 255, 255, 0.25);
+      box-shadow: 0 8px 20px rgba(0, 0, 0, 0.35);
+      white-space: nowrap;
+    }
+
+    .wish-btn:active {
+      transform: scale(0.97);
     }
 
     /* 底部操作提示 */
@@ -127,40 +146,43 @@
       display: inline-block;
       background: #b91c1c;
       color: #fff;
-      font-size: 11px;
-      font-weight: 600;
+      font-size: 12px;
+      font-weight: 700;
       padding: 3px 10px;
       border-radius: 999px;
-      margin-bottom: 12px;
+      margin-bottom: 14px;
       letter-spacing: 0.5px;
     }
 
-    .card-message {
-      font-size: 16px;
-      line-height: 1.65;
-      color: #1f2937;
-      min-height: 90px;
-      white-space: pre-wrap;
-      margin-bottom: 18px;
-    }
-
-    .card-footer {
-      display: flex;
-      justify-content: space-between;
-      align-items: center;
-      border-top: 1px dashed #cbbba0;
-      padding-top: 12px;
-      font-size: 13px;
-      color: #6b5b4b;
-    }
-
-    .card-author {
+    .card-section-label {
+      font-size: 12px;
       font-weight: 700;
       color: #8b261d;
+      margin-bottom: 4px;
+    }
+
+    .card-gift {
+      font-size: 17px;
+      font-weight: 700;
+      color: #111827;
+      margin-bottom: 14px;
+      line-height: 1.45;
+      white-space: pre-wrap;
+    }
+
+    .card-message {
+      font-size: 15px;
+      line-height: 1.65;
+      color: #374151;
+      min-height: 64px;
+      white-space: pre-wrap;
+      margin-bottom: 16px;
+      padding-top: 10px;
+      border-top: 1px dashed #cbbba0;
     }
 
     .close-btn {
-      margin-top: 16px;
+      margin-top: 6px;
       width: 100%;
       padding: 11px;
       border: none;
@@ -198,8 +220,9 @@
   <div class="header-ui">
     <div class="title-box">
       <h1>🎄 線上許願聖誕樹</h1>
-      <p>點擊樹上發光的小卡掛點，查看大家的祝福</p>
+      <p>點擊樹上發光的小卡掛點，查看大家的願望</p>
     </div>
+    <a id="open-form-btn" class="wish-btn" href="https://forms.gle/8pozPPvPjnM4DuAk8" target="_blank" rel="noopener">✍️ 我要許願</a>
   </div>
 
   <div id="canvas-container"></div>
@@ -208,20 +231,18 @@
 
   <div id="error-box"></div>
 
-  <!-- 許願小卡彈窗 -->
+  <!-- 許願小卡彈窗（僅呈現 1.我想收到的禮物 2.原因 / 我想說） -->
   <div class="modal-overlay" id="card-modal">
     <div class="wish-card">
-      <div class="card-badge" id="modal-tag">許願小卡 #01</div>
-      <div class="card-message" id="modal-message">祝福內容載入中...</div>
-      <div class="card-footer">
-        <span class="card-author" id="modal-author">From: 匿名</span>
-        <span id="modal-date">2026/12</span>
-      </div>
+      <div class="card-badge" id="modal-tag">許願小卡 #1</div>
+      <div class="card-section-label">🎁 我想收到的禮物</div>
+      <div class="card-gift" id="modal-gift">載入中...</div>
+      <div class="card-section-label">💬 原因 / 我想說</div>
+      <div class="card-message" id="modal-message">載入中...</div>
       <button class="close-btn" id="close-modal-btn">關閉小卡</button>
     </div>
   </div>
 
-  <!-- 使用 ES Module 載入 Three.js -->
   <script type="importmap">
     {
       "imports": {
@@ -236,65 +257,145 @@
     import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 
     // ==========================================
-    // 1. 許願小卡資料區（可自由新增或修改這裡的內容）
-    // y: 高度 (1.2 ~ 5.0 之間), angle: 水平角度 (0 ~ 360 度)
+    // 已填入你的 Google 表單填寫網址與試算表發布的 CSV 網址
     // ==========================================
-    const wishCards = [
+    const GOOGLE_FORM_URL = 'https://forms.gle/8pozPPvPjnM4DuAk8';
+    const GOOGLE_SHEET_CSV_URL = 'https://docs.google.com/spreadsheets/d/e/2PACX-1vSIZ7UzjvwML4QrJRP5f5ga4rWVmrdeRAE5UmFkEUYn0KXwN3_SJxEeqO-nH4DlruFYndqplwTWJGUY/pub?output=csv';
+
+    const openFormBtn = document.getElementById('open-form-btn');
+    openFormBtn.href = GOOGLE_FORM_URL;
+
+    // 尚未有人填表或網路暫時無法讀取時的預設範例小卡
+    const fallbackCards = [
       {
-        id: '01',
-        author: '陳同學',
-        date: '12/01',
-        message: '希望今年所有考試都能順利通過，家人朋友都平安健康、天天開心！',
-        y: 4.5,
-        angle: 20,
-        color: '#ff4d4d'
+        number: 1,
+        gift: '保暖羽絨外套',
+        reason: '希望冬天騎車或出門都能暖暖的，也祝大家平安健康！'
       },
       {
-        id: '02',
-        author: '林老師',
-        date: '12/02',
-        message: '願大家在新的一年都能保持好奇心與熱情，找到自己熱愛的方向！',
-        y: 3.8,
-        angle: 95,
-        color: '#ffd166'
+        number: 2,
+        gift: '無線藍牙耳機',
+        reason: '通勤與讀書時想聽音樂專心一點，願新的一年順順利利。'
       },
       {
-        id: '03',
-        author: '多多',
-        date: '12/02',
-        message: '汪！希望每天都有吃不完的肉乾，還有跟主人一起出去玩！',
-        y: 3.1,
-        angle: 170,
-        color: '#4cc9f0'
-      },
-      {
-        id: '04',
-        author: '張先生',
-        date: '12/03',
-        message: '祝大家聖誕快樂！雖然不能到現場，但在線上也能感受到滿滿的溫暖。',
-        y: 2.5,
-        angle: 245,
-        color: '#f72585'
-      },
-      {
-        id: '05',
-        author: '王小姐',
-        date: '12/04',
-        message: '希望明年能順利出國旅行，一切平安順心，心想事成！',
-        y: 1.8,
-        angle: 315,
-        color: '#80ed99'
-      },
-      {
-        id: '06',
-        author: '匿名祝福',
-        date: '12/05',
-        message: '願看到這張卡片的你，在接下來的日子裡都能被溫柔以待 ✨',
-        y: 3.4,
-        angle: 35,
-        color: '#ff9f1c'
+        number: 3,
+        gift: '超多肉乾大禮包',
+        reason: '汪！希望每天都有吃不完的肉乾，跟大家一起開心玩耍！'
       }
     ];
+
+    const cardColors = ['#ff4d4d', '#ffd166', '#4cc9f0', '#f72585', '#80ed99', '#ff9f1c'];
+
+    // 簡易 CSV 解析器（支援雙引號與換行內容）
+    function parseCSV(text) {
+      const rows = [];
+      let row = [];
+      let cell = '';
+      let inQuotes = false;
+
+      for (let i = 0; i < text.length; i++) {
+        const ch = text[i];
+        const next = text[i + 1];
+
+        if (inQuotes) {
+          if (ch === '"' && next === '"') {
+            cell += '"';
+            i++;
+          } else if (ch === '"') {
+            inQuotes = false;
+          } else {
+            cell += ch;
+          }
+        } else {
+          if (ch === '"') {
+            inQuotes = true;
+          } else if (ch === ',') {
+            row.push(cell.trim());
+            cell = '';
+          } else if (ch === '\r' && next === '\n') {
+            row.push(cell.trim());
+            rows.push(row);
+            row = [];
+            cell = '';
+            i++;
+          } else if (ch === '\n' || ch === '\r') {
+            row.push(cell.trim());
+            rows.push(row);
+            row = [];
+            cell = '';
+          } else {
+            cell += ch;
+          }
+        }
+      }
+      if (cell.length > 0 || row.length > 0) {
+        row.push(cell.trim());
+        rows.push(row);
+      }
+      return rows.filter(r => r.some(c => c !== ''));
+    }
+
+    // 從 Google 試算表 CSV 讀取資料，並只保留「我想收到的禮物」與「原因 / 我想說」
+    async function loadWishCardsFromSheet() {
+      if (!GOOGLE_SHEET_CSV_URL) {
+        return fallbackCards;
+      }
+
+      const cacheBuster = GOOGLE_SHEET_CSV_URL.includes('?')
+        ? `${GOOGLE_SHEET_CSV_URL}&t=${Date.now()}`
+        : `${GOOGLE_SHEET_CSV_URL}?t=${Date.now()}`;
+
+      const res = await fetch(cacheBuster);
+      if (!res.ok) throw new Error('無法讀取 Google 表單資料');
+
+      const csvText = await res.text();
+      const rows = parseCSV(csvText);
+      if (rows.length <= 1) return fallbackCards;
+
+      const headers = rows[0].map(h => h.replace(/\s+/g, ''));
+
+      // 依題目名稱尋找欄位索引（不讀取「寄送地址」）
+      const giftIdx = headers.findIndex(h => h.includes('我想收到的禮物') || h.includes('禮物'));
+      const reasonIdx = headers.findIndex(h => h.includes('原因') || h.includes('我想說'));
+
+      const parsed = [];
+      for (let i = 1; i < rows.length; i++) {
+        const r = rows[i];
+        const gift = giftIdx >= 0 ? (r[giftIdx] || '') : (r[1] || '');
+        const reason = reasonIdx >= 0 ? (r[reasonIdx] || '') : (r[2] || '');
+
+        if (!gift && !reason) continue;
+
+        // 自動從 1 開始編號
+        parsed.push({
+          number: parsed.length + 1,
+          gift: gift || '（未填寫禮物）',
+          reason: reason || '（未填寫原因 / 我想說）'
+        });
+      }
+
+      return parsed.length > 0 ? parsed : fallbackCards;
+    }
+
+    // 自動替每張卡片分配聖誕樹上的高度 y 與水平角度 angle
+    function buildPositionedCards(rawCards) {
+      const total = rawCards.length;
+      return rawCards.map((item, idx) => {
+        const ratio = total === 1 ? 0.5 : idx / Math.max(1, total - 1);
+        const y = Number((4.7 - ratio * 2.9 + ((idx % 2 === 0 ? 1 : -1) * 0.15)).toFixed(2));
+        const clampedY = Math.max(1.65, Math.min(4.85, y));
+
+        // 黃金角分布，讓小卡在 360 度水平方向均勻散開不重疊
+        const angle = (idx * 137.5) % 360;
+
+        return {
+          ...item,
+          y: clampedY,
+          angle,
+          color: cardColors[idx % cardColors.length]
+        };
+      });
+    }
 
     const errorBox = document.getElementById('error-box');
     function showError(msg) {
@@ -305,7 +406,6 @@
     try {
       const container = document.getElementById('canvas-container');
 
-      // 場景與相機
       const scene = new THREE.Scene();
       scene.fog = new THREE.FogExp2(0x0b1522, 0.035);
 
@@ -317,13 +417,11 @@
       );
       camera.position.set(0, 3.2, 9.5);
 
-      // 渲染器（針對手機優化：關閉高耗能陰影貼圖、限制像素倍率）
       const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
       renderer.setSize(window.innerWidth, window.innerHeight);
       renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
       container.appendChild(renderer.domElement);
 
-      // 控制器：鎖定垂直角度，僅允許水平 360 度旋轉
       const controls = new OrbitControls(camera, renderer.domElement);
       controls.target.set(0, 3.0, 0);
       controls.enableDamping = true;
@@ -332,13 +430,12 @@
       controls.minDistance = 5.5;
       controls.maxDistance = 13;
 
-      // 關鍵設定：將最小與最大極角設為相同，鎖死垂直翻轉，只能水平 360 度轉動
-      const fixedPolarAngle = Math.PI / 2 - 0.05; // 略微平視角度
+      // 鎖定垂直極角，僅允許水平 360 度旋轉
+      const fixedPolarAngle = Math.PI / 2 - 0.05;
       controls.minPolarAngle = fixedPolarAngle;
       controls.maxPolarAngle = fixedPolarAngle;
       controls.update();
 
-      // 燈光設計（輕量且立體）
       const ambientLight = new THREE.AmbientLight(0xffffff, 0.85);
       scene.add(ambientLight);
 
@@ -350,25 +447,26 @@
       backLight.position.set(-5, 4, -6);
       scene.add(backLight);
 
-      // 建立聖誕樹群組
       const treeGroup = new THREE.Group();
       scene.add(treeGroup);
 
-      // 1. 樹幹
-      const trunkGeo = new THREE.CylinderGeometry(0.35, 0.5, 1.4, 16);
-      const trunkMat = new THREE.MeshStandardMaterial({ color: 0x4a2e1b, roughness: 0.9 });
-      const trunk = new THREE.Mesh(trunkGeo, trunkMat);
+      // 樹幹
+      const trunk = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.35, 0.5, 1.4, 16),
+        new THREE.MeshStandardMaterial({ color: 0x4a2e1b, roughness: 0.9 })
+      );
       trunk.position.y = 0.7;
       treeGroup.add(trunk);
 
-      // 2. 底座雪地圓盤
-      const baseGeo = new THREE.CylinderGeometry(2.6, 2.8, 0.25, 32);
-      const baseMat = new THREE.MeshStandardMaterial({ color: 0xe2e8f0, roughness: 0.7 });
-      const base = new THREE.Mesh(baseGeo, baseMat);
+      // 底座
+      const base = new THREE.Mesh(
+        new THREE.CylinderGeometry(2.6, 2.8, 0.25, 32),
+        new THREE.MeshStandardMaterial({ color: 0xe2e8f0, roughness: 0.7 })
+      );
       base.position.y = 0.12;
       treeGroup.add(base);
 
-      // 3. 聖誕樹多層樹冠
+      // 樹冠
       const foliageMat = new THREE.MeshStandardMaterial({
         color: 0x165b33,
         roughness: 0.75,
@@ -383,37 +481,42 @@
       ];
 
       layers.forEach(layer => {
-        const coneGeo = new THREE.ConeGeometry(layer.radius, layer.height, 24);
-        const cone = new THREE.Mesh(coneGeo, foliageMat);
+        const cone = new THREE.Mesh(
+          new THREE.ConeGeometry(layer.radius, layer.height, 24),
+          foliageMat
+        );
         cone.position.y = layer.y;
         treeGroup.add(cone);
       });
 
-      // 4. 樹頂星星
-      const starGeo = new THREE.OctahedronGeometry(0.42, 0);
-      const starMat = new THREE.MeshStandardMaterial({
-        color: 0xffd700,
-        emissive: 0xffaa00,
-        emissiveIntensity: 0.6,
-        roughness: 0.2
-      });
-      const topStar = new THREE.Mesh(starGeo, starMat);
+      // 樹頂星星
+      const topStar = new THREE.Mesh(
+        new THREE.OctahedronGeometry(0.42, 0),
+        new THREE.MeshStandardMaterial({
+          color: 0xffd700,
+          emissive: 0xffaa00,
+          emissiveIntensity: 0.6,
+          roughness: 0.2
+        })
+      );
       topStar.position.y = 6.0;
       treeGroup.add(topStar);
 
-      // 5. 裝飾小燈泡（純視覺點綴）
+      // 裝飾小燈泡
       const decoGeo = new THREE.SphereGeometry(0.08, 12, 12);
       const decoColors = [0xffd166, 0xffffff, 0xff6b6b];
       for (let i = 0; i < 36; i++) {
         const y = 1.4 + (i / 36) * 4.1;
         const maxR = 2.15 * (1 - (y - 1.2) / 4.8);
         const theta = i * 2.4;
-        const decoMat = new THREE.MeshStandardMaterial({
-          color: decoColors[i % decoColors.length],
-          emissive: decoColors[i % decoColors.length],
-          emissiveIntensity: 0.4
-        });
-        const bulb = new THREE.Mesh(decoGeo, decoMat);
+        const bulb = new THREE.Mesh(
+          decoGeo,
+          new THREE.MeshStandardMaterial({
+            color: decoColors[i % decoColors.length],
+            emissive: decoColors[i % decoColors.length],
+            emissiveIntensity: 0.4
+          })
+        );
         bulb.position.set(
           Math.cos(theta) * (maxR + 0.05),
           y,
@@ -422,59 +525,73 @@
         treeGroup.add(bulb);
       }
 
-      // 6. 建立可點擊的「許願小卡掛點」
+      // 許願小卡掛點群組
       const cardMeshes = [];
       const cardGroup = new THREE.Group();
       treeGroup.add(cardGroup);
 
-      // 卡片幾何形狀（長方形小卡 + 發光外框）
       const cardPlaneGeo = new THREE.BoxGeometry(0.32, 0.42, 0.04);
-      const hitAreaGeo = new THREE.SphereGeometry(0.36, 12, 12); // 加大隱形觸控範圍，手機更好點
+      const hitAreaGeo = new THREE.SphereGeometry(0.36, 12, 12);
 
-      wishCards.forEach((data) => {
-        const holder = new THREE.Group();
+      function renderWishCardsOnTree(cards) {
+        cardMeshes.length = 0;
+        while (cardGroup.children.length > 0) {
+          cardGroup.remove(cardGroup.children[0]);
+        }
 
-        // 根據高度計算該位置樹冠外緣半徑，讓小卡剛好掛在樹枝表面
-        const normalizedH = Math.max(0, Math.min(1, (data.y - 1.2) / 4.7));
-        const surfaceRadius = 2.25 * (1 - normalizedH * 0.85) + 0.18;
-        const rad = THREE.MathUtils.degToRad(data.angle);
+        cards.forEach((data) => {
+          const holder = new THREE.Group();
+          const normalizedH = Math.max(0, Math.min(1, (data.y - 1.2) / 4.7));
+          const surfaceRadius = 2.25 * (1 - normalizedH * 0.85) + 0.18;
+          const rad = THREE.MathUtils.degToRad(data.angle);
 
-        holder.position.set(
-          Math.cos(rad) * surfaceRadius,
-          data.y,
-          Math.sin(rad) * surfaceRadius
-        );
+          holder.position.set(
+            Math.cos(rad) * surfaceRadius,
+            data.y,
+            Math.sin(rad) * surfaceRadius
+          );
 
-        // 讓小卡正面朝外
-        holder.lookAt(
-          Math.cos(rad) * (surfaceRadius + 2),
-          data.y,
-          Math.sin(rad) * (surfaceRadius + 2)
-        );
+          holder.lookAt(
+            Math.cos(rad) * (surfaceRadius + 2),
+            data.y,
+            Math.sin(rad) * (surfaceRadius + 2)
+          );
 
-        // 可見的許願小卡網格
-        const cardMat = new THREE.MeshStandardMaterial({
-          color: data.color,
-          emissive: data.color,
-          emissiveIntensity: 0.35,
-          roughness: 0.3
+          const cardMesh = new THREE.Mesh(
+            cardPlaneGeo,
+            new THREE.MeshStandardMaterial({
+              color: data.color,
+              emissive: data.color,
+              emissiveIntensity: 0.35,
+              roughness: 0.3
+            })
+          );
+          holder.add(cardMesh);
+
+          const hitMesh = new THREE.Mesh(
+            hitAreaGeo,
+            new THREE.MeshBasicMaterial({ visible: false })
+          );
+          hitMesh.userData = { cardData: data };
+          holder.add(hitMesh);
+
+          cardMeshes.push(hitMesh);
+          cardGroup.add(holder);
         });
-        const cardMesh = new THREE.Mesh(cardPlaneGeo, cardMat);
-        holder.add(cardMesh);
+      }
 
-        // 隱形放大觸控球體（提升手機點擊成功率）
-        const hitMat = new THREE.MeshBasicMaterial({ visible: false });
-        const hitMesh = new THREE.Mesh(hitAreaGeo, hitMat);
-        hitMesh.userData = { cardData: data, visualMesh: cardMesh };
-        holder.add(hitMesh);
+      // 先顯示預設卡片，再非同步載入 Google 表單最新資料
+      renderWishCardsOnTree(buildPositionedCards(fallbackCards));
 
-        cardMeshes.push(hitMesh);
-        cardGroup.add(holder);
-      });
+      loadWishCardsFromSheet()
+        .then((rawCards) => {
+          renderWishCardsOnTree(buildPositionedCards(rawCards));
+        })
+        .catch(() => {
+          // 若尚未有回覆或網路暫時無法取得 CSV，維持預設卡片顯示
+        });
 
-      // ==========================================
-      // 7. 手機觸控與點擊偵測（區分滑動旋轉 vs 點擊開啟）
-      // ==========================================
+      // 點擊偵測與彈窗控制
       const raycaster = new THREE.Raycaster();
       const pointer = new THREE.Vector2();
       let downPos = { x: 0, y: 0 };
@@ -482,16 +599,14 @@
 
       const modal = document.getElementById('card-modal');
       const modalTag = document.getElementById('modal-tag');
+      const modalGift = document.getElementById('modal-gift');
       const modalMessage = document.getElementById('modal-message');
-      const modalAuthor = document.getElementById('modal-author');
-      const modalDate = document.getElementById('modal-date');
       const closeModalBtn = document.getElementById('close-modal-btn');
 
       function openWishCard(data) {
-        modalTag.textContent = `許願小卡 #${data.id}`;
-        modalMessage.textContent = data.message;
-        modalAuthor.textContent = `From: ${data.author}`;
-        modalDate.textContent = data.date;
+        modalTag.textContent = `許願小卡 #${data.number}`;
+        modalGift.textContent = data.gift;
+        modalMessage.textContent = data.reason;
         modal.classList.add('active');
       }
 
@@ -516,7 +631,6 @@
         const moveDist = Math.hypot(e.clientX - downPos.x, e.clientY - downPos.y);
         const elapsed = performance.now() - downTime;
 
-        // 只有手指移動距離小於 10px 且按壓時間小於 400ms 才視為「點擊」
         if (moveDist < 10 && elapsed < 400) {
           const rect = renderer.domElement.getBoundingClientRect();
           pointer.x = ((e.clientX - rect.left) / rect.width) * 2 - 1;
@@ -526,29 +640,24 @@
           const intersects = raycaster.intersectObjects(cardMeshes, false);
 
           if (intersects.length > 0) {
-            const selected = intersects[0].object.userData.cardData;
-            openWishCard(selected);
+            openWishCard(intersects[0].object.userData.cardData);
           }
         }
       });
 
-      // 視窗尺寸自適應
       window.addEventListener('resize', () => {
         camera.aspect = window.innerWidth / window.innerHeight;
         camera.updateProjectionMatrix();
         renderer.setSize(window.innerWidth, window.innerHeight);
       });
 
-      // 動畫迴圈
       const clock = new THREE.Clock();
       function animate() {
         requestAnimationFrame(animate);
         const t = clock.getElapsedTime();
 
-        // 樹頂星星微幅旋轉
         topStar.rotation.y = t * 1.2;
 
-        // 許願小卡輕微呼吸晃動，提示可點擊
         cardGroup.children.forEach((holder, idx) => {
           holder.rotation.z = Math.sin(t * 2.2 + idx) * 0.08;
         });
