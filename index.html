@@ -278,14 +278,14 @@
   <div class="header-ui">
     <div class="title-box">
       <h1>🎄 線上許願聖誕樹</h1>
-      <p>鮮豔色為待認領・紅色為已認領</p>
+      <p>閃爍吊牌為待認領・恆亮為已認領</p>
     </div>
     <a id="open-form-btn" class="wish-btn" href="https://forms.gle/8pozPPvPjnM4DuAk8" target="_blank" rel="noopener">✍️ 我要許願</a>
   </div>
 
   <div id="canvas-container"></div>
 
-  <div class="footer-hint">👆 滑動旋轉 ・ 點擊小卡查看與認領</div>
+  <div class="footer-hint">👆 滑動旋轉 ・ 點擊閃爍吊牌查看與認領</div>
 
   <div id="error-box"></div>
 
@@ -335,9 +335,6 @@
 
     document.getElementById('open-form-btn').href = GOOGLE_FORM_URL;
 
-    const unclaimedColors = ['#ffd60a', '#00b4d8', '#ff7b00', '#06d6a0', '#ff4d8d', '#9b5de5'];
-    const claimedColor = '#ef4444';
-
     const fallbackCards = [
       { number: 1, gift: '保暖羽絨外套', reason: '希望冬天騎車或出門都能暖暖的！', claimed: false },
       { number: 2, gift: '無線藍牙耳機', reason: '通勤與讀書時想聽音樂專心一點。', claimed: false },
@@ -346,6 +343,7 @@
 
     let positionedCards = [];
     let currentSelectedCard = null;
+    const animatedCards = [];
 
     function parseCSV(text) {
       const rows = [];
@@ -435,29 +433,312 @@
 
     function buildPositionedCards(rawCards) {
       const total = rawCards.length;
-      let unclaimedCounter = 0;
-
       return rawCards.map((item, idx) => {
         const ratio = total === 1 ? 0.5 : idx / Math.max(1, total - 1);
-        const y = Number((4.7 - ratio * 3.0 + ((idx % 2 === 0 ? 1 : -1) * 0.14)).toFixed(2));
-        const clampedY = Math.max(1.55, Math.min(4.85, y));
+        const y = Number((4.45 - ratio * 2.75 + ((idx % 2 === 0 ? 1 : -1) * 0.14)).toFixed(2));
+        const clampedY = Math.max(1.55, Math.min(4.65, y));
         const angle = (idx * 137.5) % 360;
-
-        let color;
-        if (item.claimed) {
-          color = claimedColor;
-        } else {
-          color = unclaimedColors[unclaimedCounter % unclaimedColors.length];
-          unclaimedCounter++;
-        }
+        const designIndex = item.designIndex !== undefined
+          ? item.designIndex
+          : Math.floor(Math.random() * 5);
 
         return {
           ...item,
           y: clampedY,
           angle,
-          color
+          designIndex
         };
       });
+    }
+
+    // 1. 生成 5 款水彩手繪風吊牌貼圖（模擬參考圖中的白底花圈、小樹、紅雀、冬青葉款式）
+    function createGiftTagTextures() {
+      const designs = [];
+
+      function drawTagBase(ctx, w, h) {
+        ctx.clearRect(0, 0, w, h);
+        // 六角切角吊牌輪廓
+        ctx.save();
+        ctx.beginPath();
+        ctx.moveTo(w * 0.24, 8);
+        ctx.lineTo(w * 0.76, 8);
+        ctx.lineTo(w - 8, h * 0.17);
+        ctx.lineTo(w - 8, h - 8);
+        ctx.lineTo(8, h - 8);
+        ctx.lineTo(8, h * 0.17);
+        ctx.closePath();
+        ctx.fillStyle = '#fdfcf9';
+        ctx.fill();
+        ctx.lineWidth = 4;
+        ctx.strokeStyle = '#d6cfc2';
+        ctx.stroke();
+
+        // 吊牌上方穿孔圓環
+        ctx.beginPath();
+        ctx.arc(w / 2, h * 0.11, 13, 0, Math.PI * 2);
+        ctx.fillStyle = '#e7e2d8';
+        ctx.fill();
+        ctx.beginPath();
+        ctx.arc(w / 2, h * 0.11, 7, 0, Math.PI * 2);
+        ctx.fillStyle = '#10334d';
+        ctx.fill();
+        ctx.restore();
+      }
+
+      function drawLeavesAndBerries(ctx, cx, cy, radius, count) {
+        for (let i = 0; i < count; i++) {
+          const a = (i / count) * Math.PI * 2;
+          const x = cx + Math.cos(a) * radius;
+          const y = cy + Math.sin(a) * radius * 1.15;
+          ctx.save();
+          ctx.translate(x, y);
+          ctx.rotate(a + Math.PI / 2);
+          ctx.fillStyle = i % 2 === 0 ? 'rgba(56, 118, 86, 0.78)' : 'rgba(92, 148, 118, 0.72)';
+          ctx.beginPath();
+          ctx.ellipse(0, 0, 14, 6, 0.3, 0, Math.PI * 2);
+          ctx.fill();
+          if (i % 3 === 0) {
+            ctx.fillStyle = '#c83e37';
+            ctx.beginPath();
+            ctx.arc(6, -5, 4.5, 0, Math.PI * 2);
+            ctx.arc(-5, 6, 4, 0, Math.PI * 2);
+            ctx.fill();
+          }
+          ctx.restore();
+        }
+      }
+
+      // 款式 0：上下冬青綠葉紅果 + 優雅黑字 Merry Christmas
+      {
+        const c = document.createElement('canvas');
+        c.width = 256; c.height = 350;
+        const ctx = c.getContext('2d');
+        drawTagBase(ctx, 256, 350);
+        // 頂部與底部水彩葉簇
+        for (let i = 0; i < 11; i++) {
+          ctx.fillStyle = i % 2 === 0 ? 'rgba(49, 112, 82, 0.8)' : 'rgba(85, 142, 112, 0.7)';
+          ctx.beginPath();
+          ctx.ellipse(36 + i * 18, 305 - Math.sin(i * 0.6) * 14, 15, 7, (i % 2 === 0 ? -0.4 : 0.4), 0, Math.PI * 2);
+          ctx.fill();
+          if (i % 2 === 1) {
+            ctx.fillStyle = '#c93b33';
+            ctx.beginPath();
+            ctx.arc(40 + i * 18, 294, 5, 0, Math.PI * 2);
+            ctx.fill();
+          }
+        }
+        ctx.fillStyle = '#29322c';
+        ctx.font = 'italic bold 34px Georgia, serif';
+        ctx.textAlign = 'center';
+        ctx.fillText('Merry', 128, 152);
+        ctx.fillText('Christmas', 128, 194);
+        designs.push(new THREE.CanvasTexture(c));
+      }
+
+      // 款式 1：水彩松枝花圈 + 上方字樣
+      {
+        const c = document.createElement('canvas');
+        c.width = 256; c.height = 350;
+        const ctx = c.getContext('2d');
+        drawTagBase(ctx, 256, 350);
+        ctx.fillStyle = 'rgba(186, 224, 218, 0.42)';
+        ctx.beginPath();
+        ctx.arc(128, 225, 74, 0, Math.PI * 2);
+        ctx.fill();
+        drawLeavesAndBerries(ctx, 128, 225, 56, 22);
+        // 花圈頂小紅蝴蝶結
+        ctx.fillStyle = '#c93b33';
+        ctx.beginPath();
+        ctx.arc(128, 162, 6, 0, Math.PI * 2);
+        ctx.ellipse(116, 160, 10, 6, -0.3, 0, Math.PI * 2);
+        ctx.ellipse(140, 160, 10, 6, 0.3, 0, Math.PI * 2);
+        ctx.fill();
+
+        ctx.fillStyle = '#334139';
+        ctx.font = 'bold 14px sans-serif';
+        ctx.textAlign = 'center';
+        ctx.fillText('HAVE YOURSELF A MERRY', 128, 86);
+        ctx.font = 'italic bold 32px Georgia, serif';
+        ctx.fillText('Christmas', 128, 122);
+        designs.push(new THREE.CanvasTexture(c));
+      }
+
+      // 款式 2：中央水彩聖誕樹 + 金色 Merry Christmas
+      {
+        const c = document.createElement('canvas');
+        c.width = 256; c.height = 350;
+        const ctx = c.getContext('2d');
+        drawTagBase(ctx, 256, 350);
+        // 樹幹
+        ctx.fillStyle = '#7c5338';
+        ctx.fillRect(118, 255, 20, 26);
+        // 多層水彩聖誕樹
+        for (let t = 0; t < 4; t++) {
+          ctx.fillStyle = t % 2 === 0 ? 'rgba(42, 118, 82, 0.88)' : 'rgba(64, 142, 102, 0.85)';
+          ctx.beginPath();
+          ctx.moveTo(128, 82 + t * 34);
+          ctx.lineTo(128 - (38 + t * 18), 145 + t * 38);
+          ctx.lineTo(128 + (38 + t * 18), 145 + t * 38);
+          ctx.closePath();
+          ctx.fill();
+        }
+        // 樹頂金星與紅果
+        ctx.fillStyle = '#eab308';
+        ctx.beginPath();
+        ctx.arc(128, 76, 9, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = '#dc2626';
+        [[115, 150], [142, 175], [105, 215], [148, 225], [126, 195]].forEach(([bx, by]) => {
+          ctx.beginPath();
+          ctx.arc(bx, by, 5, 0, Math.PI * 2);
+          ctx.fill();
+        });
+        ctx.fillStyle = '#b48a28';
+        ctx.font = 'italic bold 24px Georgia, serif';
+        ctx.textAlign = 'center';
+        ctx.fillText('Merry Christmas', 128, 308);
+        designs.push(new THREE.CanvasTexture(c));
+      }
+
+      // 款式 3：橢圓水彩花環包圍 Merry Christmas
+      {
+        const c = document.createElement('canvas');
+        c.width = 256; c.height = 350;
+        const ctx = c.getContext('2d');
+        drawTagBase(ctx, 256, 350);
+        ctx.fillStyle = 'rgba(202, 232, 228, 0.38)';
+        ctx.beginPath();
+        ctx.ellipse(128, 195, 84, 104, 0, 0, Math.PI * 2);
+        ctx.fill();
+        drawLeavesAndBerries(ctx, 128, 195, 72, 26);
+        ctx.fillStyle = '#29322c';
+        ctx.font = 'italic bold 28px Georgia, serif';
+        ctx.textAlign = 'center';
+        ctx.fillText('Merry', 128, 188);
+        ctx.fillText('Christmas', 128, 220);
+        designs.push(new THREE.CanvasTexture(c));
+      }
+
+      // 款式 4：松枝上的紅雀鳥（Cardinal）
+      {
+        const c = document.createElement('canvas');
+        c.width = 256; c.height = 350;
+        const ctx = c.getContext('2d');
+        drawTagBase(ctx, 256, 350);
+        // 松枝
+        ctx.strokeStyle = '#3f6e58';
+        ctx.lineWidth = 5;
+        ctx.beginPath();
+        ctx.moveTo(45, 235);
+        ctx.quadraticCurveTo(130, 225, 220, 252);
+        ctx.stroke();
+        for (let i = 0; i < 14; i++) {
+          ctx.strokeStyle = 'rgba(63, 118, 92, 0.75)';
+          ctx.lineWidth = 3;
+          ctx.beginPath();
+          ctx.moveTo(55 + i * 11, 232);
+          ctx.lineTo(45 + i * 11, 212);
+          ctx.moveTo(55 + i * 11, 234);
+          ctx.lineTo(48 + i * 11, 256);
+          ctx.stroke();
+        }
+        // 紅雀身體與羽冠
+        ctx.fillStyle = '#d93829';
+        ctx.beginPath();
+        ctx.ellipse(158, 185, 24, 34, -0.35, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.beginPath();
+        ctx.moveTo(148, 148);
+        ctx.lineTo(160, 124);
+        ctx.lineTo(170, 150);
+        ctx.closePath();
+        ctx.fill();
+        // 尾羽
+        ctx.beginPath();
+        ctx.moveTo(166, 210);
+        ctx.lineTo(186, 282);
+        ctx.lineTo(172, 285);
+        ctx.closePath();
+        ctx.fill();
+        // 鳥喙
+        ctx.fillStyle = '#f59e0b';
+        ctx.beginPath();
+        ctx.moveTo(136, 154);
+        ctx.lineTo(123, 159);
+        ctx.lineTo(137, 164);
+        ctx.closePath();
+        ctx.fill();
+
+        ctx.fillStyle = '#245848';
+        ctx.font = 'italic bold 30px Georgia, serif';
+        ctx.textAlign = 'center';
+        ctx.fillText('Christmas', 112, 102);
+        designs.push(new THREE.CanvasTexture(c));
+      }
+
+      return designs;
+    }
+
+    // 2. 生成金色草寫 Merry Christmas 透明貼圖
+    function createMerryChristmasSignTexture() {
+      const canvas = document.createElement('canvas');
+      canvas.width = 512;
+      canvas.height = 256;
+      const ctx = canvas.getContext('2d');
+      ctx.clearRect(0, 0, 512, 256);
+
+      // 金色外發光與立體陰影
+      ctx.shadowColor = 'rgba(0, 0, 0, 0.55)';
+      ctx.shadowBlur = 10;
+      ctx.shadowOffsetY = 5;
+
+      const grad = ctx.createLinearGradient(0, 40, 512, 220);
+      grad.addColorStop(0, '#fff3b0');
+      grad.addColorStop(0.5, '#facc15');
+      grad.addColorStop(1, '#ca8a04');
+
+      ctx.fillStyle = grad;
+      ctx.strokeStyle = '#fef08a';
+      ctx.lineWidth = 3;
+      ctx.textAlign = 'center';
+
+      ctx.font = 'italic bold 76px "Brush Script MT", "Snell Roundhand", Georgia, serif';
+      ctx.strokeText('Merry', 256, 102);
+      ctx.fillText('Merry', 256, 102);
+
+      ctx.font = 'italic bold 82px "Brush Script MT", "Snell Roundhand", Georgia, serif';
+      ctx.strokeText('Christmas', 256, 192);
+      ctx.fillText('Christmas', 256, 192);
+
+      return new THREE.CanvasTexture(canvas);
+    }
+
+    // 3. 建立真正有立體稜脊切面的 3D 五角星幾何體
+    function createFacetedStarGeometry(outerR = 0.52, innerR = 0.21, depth = 0.22) {
+      const geo = new THREE.BufferGeometry();
+      const positions = [];
+      const frontApex = [0, 0, depth];
+      const backApex = [0, 0, -depth];
+
+      const ring = [];
+      for (let i = 0; i < 10; i++) {
+        const r = i % 2 === 0 ? outerR : innerR;
+        const a = (i * Math.PI) / 5 + Math.PI / 2;
+        ring.push([Math.cos(a) * r, Math.sin(a) * r, 0]);
+      }
+
+      for (let i = 0; i < 10; i++) {
+        const p1 = ring[i];
+        const p2 = ring[(i + 1) % 10];
+        // 正面三角面
+        positions.push(...frontApex, ...p1, ...p2);
+        // 背面三角面
+        positions.push(...backApex, ...p2, ...p1);
+      }
+
+      geo.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+      geo.computeVertexNormals();
+      return geo;
     }
 
     function createSnowflakeTexture() {
@@ -497,14 +778,14 @@
       ctx.translate(32, 32);
       const grad = ctx.createRadialGradient(0, 0, 0, 0, 0, 28);
       grad.addColorStop(0, 'rgba(255, 255, 255, 1)');
-      grad.addColorStop(0.3, 'rgba(220, 242, 255, 0.65)');
+      grad.addColorStop(0.3, 'rgba(254, 240, 138, 0.75)');
       grad.addColorStop(1, 'rgba(255, 255, 255, 0)');
       ctx.fillStyle = grad;
       ctx.beginPath();
       ctx.arc(0, 0, 28, 0, Math.PI * 2);
       ctx.fill();
 
-      ctx.strokeStyle = 'rgba(255, 255, 255, 0.9)';
+      ctx.strokeStyle = 'rgba(255, 255, 255, 0.92)';
       ctx.lineWidth = 2;
       ctx.beginPath();
       ctx.moveTo(-22, 0);
@@ -524,10 +805,10 @@
     try {
       const container = document.getElementById('canvas-container');
       const scene = new THREE.Scene();
-      scene.fog = new THREE.FogExp2(0x082034, 0.028);
+      scene.fog = new THREE.FogExp2(0x082034, 0.026);
 
       const camera = new THREE.PerspectiveCamera(45, window.innerWidth / window.innerHeight, 0.1, 100);
-      camera.position.set(0, 3.25, 9.8);
+      camera.position.set(0, 3.1, 10.2);
 
       const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
       renderer.setSize(window.innerWidth, window.innerHeight);
@@ -535,21 +816,21 @@
       container.appendChild(renderer.domElement);
 
       const controls = new OrbitControls(camera, renderer.domElement);
-      controls.target.set(0, 3.05, 0);
+      controls.target.set(0, 2.85, 0);
       controls.enableDamping = true;
       controls.dampingFactor = 0.06;
       controls.enablePan = false;
       controls.minDistance = 5.5;
-      controls.maxDistance = 13.5;
+      controls.maxDistance = 14;
 
-      const fixedPolarAngle = Math.PI / 2 - 0.04;
+      const fixedPolarAngle = Math.PI / 2 - 0.06;
       controls.minPolarAngle = fixedPolarAngle;
       controls.maxPolarAngle = fixedPolarAngle;
       controls.update();
 
-      scene.add(new THREE.AmbientLight(0xdbeafe, 0.95));
+      scene.add(new THREE.AmbientLight(0xe0f2fe, 1.0));
 
-      const dirLight = new THREE.DirectionalLight(0xfff7ed, 1.5);
+      const dirLight = new THREE.DirectionalLight(0xfffbeb, 1.55);
       dirLight.position.set(5, 11, 8);
       scene.add(dirLight);
 
@@ -557,9 +838,9 @@
       rimLight.position.set(-6, 5, -6);
       scene.add(rimLight);
 
-      const bottomWarmLight = new THREE.PointLight(0xfde68a, 0.8, 12);
-      bottomWarmLight.position.set(0, 1.8, 3.5);
-      scene.add(bottomWarmLight);
+      const starLight = new THREE.PointLight(0xfde047, 1.4, 8);
+      starLight.position.set(0, 6.05, 0.8);
+      scene.add(starLight);
 
       // 背景雪花與星芒粒子
       const snowGeo = new THREE.BufferGeometry();
@@ -583,6 +864,7 @@
       );
       scene.add(snowPoints);
 
+      const sparkleTex = createSparkleTexture();
       const starDustGeo = new THREE.BufferGeometry();
       const dustCount = 110;
       const dustPositions = new Float32Array(dustCount * 3);
@@ -596,7 +878,7 @@
         starDustGeo,
         new THREE.PointsMaterial({
           size: 0.28,
-          map: createSparkleTexture(),
+          map: sparkleTex,
           transparent: true,
           opacity: 0.85,
           depthWrite: false
@@ -607,7 +889,7 @@
       const treeGroup = new THREE.Group();
       scene.add(treeGroup);
 
-      // 樹幹與雪地底座
+      // 樹幹與加大雪地底座（容納底部禮物、馴鹿、雪人、薑餅人）
       const trunk = new THREE.Mesh(
         new THREE.CylinderGeometry(0.32, 0.48, 1.45, 20),
         new THREE.MeshStandardMaterial({ color: 0x7c5338, roughness: 0.88 })
@@ -616,14 +898,13 @@
       treeGroup.add(trunk);
 
       const snowMound = new THREE.Mesh(
-        new THREE.SphereGeometry(2.7, 32, 16, 0, Math.PI * 2, 0, Math.PI * 0.45),
-        new THREE.MeshStandardMaterial({ color: 0xdbeafe, roughness: 0.85 })
+        new THREE.SphereGeometry(3.55, 36, 18, 0, Math.PI * 2, 0, Math.PI * 0.45),
+        new THREE.MeshStandardMaterial({ color: 0xe2e8f0, roughness: 0.85 })
       );
-      snowMound.scale.set(1, 0.14, 1);
+      snowMound.scale.set(1, 0.13, 1);
       snowMound.position.y = -0.02;
       treeGroup.add(snowMound);
 
-      // 內層深綠樹芯（避免縫隙透光）
       const innerCore = new THREE.Mesh(
         new THREE.ConeGeometry(1.85, 4.5, 24),
         new THREE.MeshStandardMaterial({ color: 0x0b4f32, roughness: 0.9 })
@@ -639,7 +920,7 @@
       const branchGeo = new THREE.ConeGeometry(0.55, 1.25, 10);
       const tiers = 14;
       for (let t = 0; t < tiers; t++) {
-        const progress = t / (tiers - 1); // 0 底部 -> 1 頂部
+        const progress = t / (tiers - 1);
         const y = 1.38 + progress * 4.25;
         const ringRadius = 2.05 * (1 - progress * 0.86) + 0.16;
         const count = Math.max(5, Math.round(16 * (1 - progress * 0.65)));
@@ -669,41 +950,53 @@
         }
       }
 
-      // 樹頂立體金色五角星
-      const starShape = new THREE.Shape();
-      const outerR = 0.46;
-      const innerR = 0.2;
-      for (let i = 0; i < 10; i++) {
-        const r = i % 2 === 0 ? outerR : innerR;
-        const a = (i * Math.PI) / 5 + Math.PI / 2;
-        if (i === 0) starShape.moveTo(Math.cos(a) * r, Math.sin(a) * r);
-        else starShape.lineTo(Math.cos(a) * r, Math.sin(a) * r);
-      }
-      starShape.closePath();
-
-      const starGeo = new THREE.ExtrudeGeometry(starShape, {
-        depth: 0.14,
-        bevelEnabled: true,
-        bevelThickness: 0.05,
-        bevelSize: 0.04,
-        bevelSegments: 2
+      // 3. 樹頂立體稜脊金色五角星＋閃爍光暈
+      const starMat = new THREE.MeshStandardMaterial({
+        color: 0xffe14d,
+        emissive: 0xf59e0b,
+        emissiveIntensity: 0.65,
+        roughness: 0.18,
+        metalness: 0.35,
+        flatShading: true
       });
-      starGeo.center();
-
-      const topStar = new THREE.Mesh(
-        starGeo,
-        new THREE.MeshStandardMaterial({
-          color: 0xffdf38,
-          emissive: 0xf59e0b,
-          emissiveIntensity: 0.5,
-          roughness: 0.22,
-          metalness: 0.25
-        })
-      );
-      topStar.position.y = 5.95;
+      const topStar = new THREE.Mesh(createFacetedStarGeometry(0.52, 0.21, 0.22), starMat);
+      topStar.position.y = 6.02;
       treeGroup.add(topStar);
 
-      // 紅金雙色螺旋毛絨彩帶 (Garland)
+      const starHalo = new THREE.Sprite(
+        new THREE.SpriteMaterial({
+          map: sparkleTex,
+          color: 0xfef08a,
+          transparent: true,
+          opacity: 0.85,
+          blending: THREE.AdditiveBlending,
+          depthWrite: false
+        })
+      );
+      starHalo.scale.set(2.1, 2.1, 1);
+      starHalo.position.set(0, 6.02, 0);
+      treeGroup.add(starHalo);
+
+      // 2. 靠近頂端處新增 Merry Christmas 金色草寫掛飾
+      const merrySignTex = createMerryChristmasSignTexture();
+      const merrySign = new THREE.Mesh(
+        new THREE.PlaneGeometry(1.48, 0.74),
+        new THREE.MeshStandardMaterial({
+          map: merrySignTex,
+          transparent: true,
+          alphaTest: 0.08,
+          emissive: 0xfacc15,
+          emissiveIntensity: 0.28,
+          roughness: 0.25,
+          metalness: 0.4,
+          side: THREE.DoubleSide
+        })
+      );
+      merrySign.position.set(0, 4.92, 0.76);
+      merrySign.rotation.x = -0.18;
+      treeGroup.add(merrySign);
+
+      // 紅金雙色螺旋毛絨彩帶
       function addGarlandRibbon(yStart, yEnd, turns, phaseOffset, colorHex) {
         const pts = [];
         const steps = 90;
@@ -728,10 +1021,10 @@
         treeGroup.add(tube);
       }
 
-      addGarlandRibbon(1.65, 4.95, 2.35, 0.2, 0xe11d48);
-      addGarlandRibbon(1.9, 5.15, 2.35, 1.8, 0xfacc15);
+      addGarlandRibbon(1.65, 4.75, 2.3, 0.2, 0xe11d48);
+      addGarlandRibbon(1.9, 4.95, 2.3, 1.8, 0xfacc15);
 
-      // 經典聖誕掛飾（紅蝴蝶結、金鈴鐺、聖誕襪、拐杖糖、彩球、金雪花、冬青果）
+      // 經典聖誕掛飾
       const ornamentsGroup = new THREE.Group();
       treeGroup.add(ornamentsGroup);
 
@@ -826,26 +1119,10 @@
         return g;
       }
 
-      function createHollyBerries() {
-        const g = new THREE.Group();
-        const mat = new THREE.MeshStandardMaterial({ color: 0xef4444, emissive: 0x991b1b, emissiveIntensity: 0.2 });
-        [
-          [0, 0.04, 0],
-          [-0.04, -0.02, 0],
-          [0.04, -0.02, 0]
-        ].forEach(([x, y, z]) => {
-          const b = new THREE.Mesh(new THREE.SphereGeometry(0.038, 8, 8), mat);
-          b.position.set(x, y, z);
-          g.add(b);
-        });
-        return g;
-      }
-
-      // 環繞整棵樹放置多組經典裝飾
       const angles = [15, 75, 135, 195, 255, 315];
       angles.forEach((baseDeg, idx) => {
         const bowTop = createRedBow();
-        const p1 = getSurfacePos(4.65 - (idx % 2) * 0.25, baseDeg + 20, 0.2);
+        const p1 = getSurfacePos(4.55 - (idx % 2) * 0.25, baseDeg + 20, 0.2);
         bowTop.position.copy(p1.pos);
         bowTop.lookAt(p1.look);
         ornamentsGroup.add(bowTop);
@@ -879,18 +1156,11 @@
         flake.position.copy(p6.pos);
         flake.lookAt(p6.look);
         ornamentsGroup.add(flake);
-
-        const holly = createHollyBerries();
-        const p7 = getSurfacePos(2.1 + (idx % 3) * 0.9, baseDeg + 5, 0.19);
-        holly.position.copy(p7.pos);
-        holly.lookAt(p7.look);
-        ornamentsGroup.add(holly);
       });
 
-      // 彩色圓球掛飾
       const baubleColors = [0xfacc15, 0xe879f9, 0x38bdf8, 0xfb7185];
-      for (let i = 0; i < 24; i++) {
-        const y = 1.6 + (i / 24) * 3.8;
+      for (let i = 0; i < 20; i++) {
+        const y = 1.6 + (i / 20) * 3.6;
         const deg = (i * 53) % 360;
         const p = getSurfacePos(y, deg, 0.18);
         const col = baubleColors[i % baubleColors.length];
@@ -907,38 +1177,256 @@
         ornamentsGroup.add(ball);
       }
 
-      // 許願小卡群組
+      // 4. 在聖誕樹底部周圍設計禮物盒、馴鹿、雪人、薑餅人
+      const basePropsGroup = new THREE.Group();
+      treeGroup.add(basePropsGroup);
+
+      function createGiftBox(w, h, d, boxColor, ribbonColor) {
+        const g = new THREE.Group();
+        const box = new THREE.Mesh(
+          new THREE.BoxGeometry(w, h, d),
+          new THREE.MeshStandardMaterial({ color: boxColor, roughness: 0.45 })
+        );
+        box.position.y = h / 2;
+        const ribMat = new THREE.MeshStandardMaterial({ color: ribbonColor, roughness: 0.35 });
+        const rib1 = new THREE.Mesh(new THREE.BoxGeometry(w + 0.02, h + 0.02, d * 0.22), ribMat);
+        rib1.position.y = h / 2;
+        const rib2 = new THREE.Mesh(new THREE.BoxGeometry(w * 0.22, h + 0.02, d + 0.02), ribMat);
+        rib2.position.y = h / 2;
+        const bow = createRedBow();
+        bow.scale.setScalar(0.65);
+        bow.position.y = h + 0.04;
+        g.add(box, rib1, rib2, bow);
+        return g;
+      }
+
+      function createSnowman() {
+        const g = new THREE.Group();
+        const snowMat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.7 });
+        const bottomBall = new THREE.Mesh(new THREE.SphereGeometry(0.28, 16, 16), snowMat);
+        bottomBall.position.y = 0.26;
+        const topBall = new THREE.Mesh(new THREE.SphereGeometry(0.2, 16, 16), snowMat);
+        topBall.position.y = 0.64;
+
+        // 紅圍巾
+        const scarfMat = new THREE.MeshStandardMaterial({ color: 0xdc2626, roughness: 0.6 });
+        const scarf = new THREE.Mesh(new THREE.TorusGeometry(0.18, 0.045, 8, 16), scarfMat);
+        scarf.rotation.x = Math.PI / 2;
+        scarf.position.y = 0.47;
+        const scarfTail = new THREE.Mesh(new THREE.BoxGeometry(0.07, 0.22, 0.03), scarfMat);
+        scarfTail.position.set(0.12, 0.36, 0.14);
+        scarfTail.rotation.z = -0.2;
+
+        // 紅帽
+        const hat = new THREE.Mesh(new THREE.ConeGeometry(0.17, 0.28, 14), scarfMat);
+        hat.position.set(0, 0.9, 0);
+        const pom = new THREE.Mesh(new THREE.SphereGeometry(0.045, 8, 8), snowMat);
+        pom.position.y = 1.05;
+
+        // 眼睛與胡蘿蔔鼻子
+        const coalMat = new THREE.MeshStandardMaterial({ color: 0x1e293b });
+        const eyeL = new THREE.Mesh(new THREE.SphereGeometry(0.024, 8, 8), coalMat);
+        eyeL.position.set(-0.06, 0.68, 0.18);
+        const eyeR = new THREE.Mesh(new THREE.SphereGeometry(0.024, 8, 8), coalMat);
+        eyeR.position.set(0.06, 0.68, 0.18);
+        const nose = new THREE.Mesh(
+          new THREE.ConeGeometry(0.03, 0.14, 8),
+          new THREE.MeshStandardMaterial({ color: 0xf97316 })
+        );
+        nose.rotation.x = Math.PI / 2;
+        nose.position.set(0, 0.63, 0.24);
+
+        // 樹枝手臂
+        const twigMat = new THREE.MeshStandardMaterial({ color: 0x5c3a21 });
+        const armL = new THREE.Mesh(new THREE.CylinderGeometry(0.015, 0.02, 0.28, 6), twigMat);
+        armL.position.set(-0.32, 0.36, 0);
+        armL.rotation.z = 0.9;
+        const armR = new THREE.Mesh(new THREE.CylinderGeometry(0.015, 0.02, 0.28, 6), twigMat);
+        armR.position.set(0.32, 0.36, 0);
+        armR.rotation.z = -0.9;
+
+        g.add(bottomBall, topBall, scarf, scarfTail, hat, pom, eyeL, eyeR, nose, armL, armR);
+        return g;
+      }
+
+      function createReindeer() {
+        const g = new THREE.Group();
+        const furMat = new THREE.MeshStandardMaterial({ color: 0x9a6338, roughness: 0.75 });
+        const darkMat = new THREE.MeshStandardMaterial({ color: 0x4a2c15, roughness: 0.8 });
+
+        // 身體
+        const body = new THREE.Mesh(new THREE.CapsuleGeometry(0.16, 0.26, 6, 12), furMat);
+        body.rotation.z = Math.PI / 2;
+        body.position.set(0, 0.34, 0);
+
+        // 四條腿
+        [
+          [-0.14, 0.16, 0.09],
+          [-0.14, 0.16, -0.09],
+          [0.14, 0.16, 0.09],
+          [0.14, 0.16, -0.09]
+        ].forEach(([lx, ly, lz]) => {
+          const leg = new THREE.Mesh(new THREE.CylinderGeometry(0.035, 0.03, 0.28, 8), furMat);
+          leg.position.set(lx, ly, lz);
+          g.add(leg);
+        });
+
+        // 脖子與頭
+        const neck = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.11, 0.24, 10), furMat);
+        neck.position.set(0.2, 0.48, 0);
+        neck.rotation.z = -0.35;
+        const head = new THREE.Mesh(new THREE.SphereGeometry(0.14, 14, 14), furMat);
+        head.position.set(0.28, 0.62, 0);
+
+        // 紅鼻子（魯道夫）
+        const redNose = new THREE.Mesh(
+          new THREE.SphereGeometry(0.042, 10, 10),
+          new THREE.MeshStandardMaterial({ color: 0xef4444, emissive: 0xdc2626, emissiveIntensity: 0.4 })
+        );
+        redNose.position.set(0.41, 0.6, 0);
+
+        // 鹿角
+        [-0.06, 0.06].forEach(zOff => {
+          const antler = new THREE.Mesh(new THREE.CylinderGeometry(0.015, 0.02, 0.22, 6), darkMat);
+          antler.position.set(0.25, 0.8, zOff);
+          antler.rotation.x = zOff * 3;
+          g.add(antler);
+        });
+
+        g.add(body, neck, head, redNose);
+        return g;
+      }
+
+      function createGingerbreadMan() {
+        const g = new THREE.Group();
+        const cookieMat = new THREE.MeshStandardMaterial({ color: 0xb4692e, roughness: 0.7 });
+        const icingMat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.4 });
+        const btnMat = new THREE.MeshStandardMaterial({ color: 0xef4444 });
+
+        const torso = new THREE.Mesh(new THREE.CapsuleGeometry(0.12, 0.16, 4, 10), cookieMat);
+        torso.position.y = 0.34;
+        const head = new THREE.Mesh(new THREE.SphereGeometry(0.13, 14, 14), cookieMat);
+        head.scale.set(1, 1, 0.55);
+        head.position.y = 0.57;
+
+        const arm = new THREE.Mesh(new THREE.CapsuleGeometry(0.045, 0.34, 4, 8), cookieMat);
+        arm.rotation.z = Math.PI / 2;
+        arm.position.y = 0.39;
+
+        const legL = new THREE.Mesh(new THREE.CapsuleGeometry(0.05, 0.16, 4, 8), cookieMat);
+        legL.position.set(-0.07, 0.14, 0);
+        legL.rotation.z = 0.15;
+        const legR = new THREE.Mesh(new THREE.CapsuleGeometry(0.05, 0.16, 4, 8), cookieMat);
+        legR.position.set(0.07, 0.14, 0);
+        legR.rotation.z = -0.15;
+
+        // 糖霜眼睛與鈕扣
+        const eyeL = new THREE.Mesh(new THREE.SphereGeometry(0.02, 8, 8), icingMat);
+        eyeL.position.set(-0.045, 0.6, 0.068);
+        const eyeR = new THREE.Mesh(new THREE.SphereGeometry(0.02, 8, 8), icingMat);
+        eyeR.position.set(0.045, 0.6, 0.068);
+
+        const btn1 = new THREE.Mesh(new THREE.SphereGeometry(0.024, 8, 8), btnMat);
+        btn1.position.set(0, 0.38, 0.115);
+        const btn2 = new THREE.Mesh(new THREE.SphereGeometry(0.024, 8, 8), btnMat);
+        btn2.position.set(0, 0.28, 0.115);
+
+        g.add(torso, head, arm, legL, legR, eyeL, eyeR, btn1, btn2);
+        return g;
+      }
+
+      // 環繞樹底擺放角色與禮物堆
+      const snowman = createSnowman();
+      snowman.position.set(-1.55, 0.15, 1.45);
+      snowman.rotation.y = 0.45;
+      basePropsGroup.add(snowman);
+
+      const reindeer = createReindeer();
+      reindeer.position.set(1.55, 0.15, 1.35);
+      reindeer.rotation.y = -2.1;
+      basePropsGroup.add(reindeer);
+
+      const gingerbread1 = createGingerbreadMan();
+      gingerbread1.position.set(-0.75, 0.16, 1.85);
+      gingerbread1.rotation.y = 0.2;
+      basePropsGroup.add(gingerbread1);
+
+      const gingerbread2 = createGingerbreadMan();
+      gingerbread2.position.set(1.75, 0.15, -1.2);
+      gingerbread2.rotation.y = 2.4;
+      basePropsGroup.add(gingerbread2);
+
+      // 多組大小不一的禮物盒散布在樹底四周
+      const giftSpecs = [
+        { pos: [0.65, 0.16, 1.75], size: [0.46, 0.4, 0.46], col: 0xdc2626, rib: 0xfacc15, rot: 0.3 },
+        { pos: [1.05, 0.16, 1.55], size: [0.34, 0.3, 0.34], col: 0x2563eb, rib: 0xffffff, rot: -0.4 },
+        { pos: [-1.1, 0.16, 1.7], size: [0.38, 0.32, 0.38], col: 0x16a34a, rib: 0xef4444, rot: 0.5 },
+        { pos: [-1.85, 0.15, -0.85], size: [0.48, 0.42, 0.48], col: 0x9333ea, rib: 0xfde047, rot: 0.8 },
+        { pos: [0.35, 0.15, -1.9], size: [0.44, 0.38, 0.44], col: 0xe11d48, rib: 0xfef08a, rot: 0.2 },
+        { pos: [-0.4, 0.15, -1.85], size: [0.36, 0.32, 0.36], col: 0x0284c7, rib: 0xffffff, rot: -0.5 }
+      ];
+      giftSpecs.forEach(s => {
+        const box = createGiftBox(s.size[0], s.size[1], s.size[2], s.col, s.rib);
+        box.position.set(...s.pos);
+        box.rotation.y = s.rot;
+        basePropsGroup.add(box);
+      });
+
+      // 1. 許願小卡群組（隨機水彩吊牌貼圖 + 未認領閃爍發光 / 已認領恆亮）
+      const tagTextures = createGiftTagTextures();
       const cardMeshes = [];
       const cardGroup = new THREE.Group();
       treeGroup.add(cardGroup);
 
-      const cardPlaneGeo = new THREE.BoxGeometry(0.34, 0.44, 0.045);
-      const hitAreaGeo = new THREE.SphereGeometry(0.38, 12, 12);
+      const cardPlaneGeo = new THREE.BoxGeometry(0.4, 0.54, 0.03);
+      const hitAreaGeo = new THREE.SphereGeometry(0.42, 12, 12);
 
       function renderWishCardsOnTree(cards) {
         positionedCards = cards;
         cardMeshes.length = 0;
+        animatedCards.length = 0;
+
         while (cardGroup.children.length > 0) {
           cardGroup.remove(cardGroup.children[0]);
         }
 
-        cards.forEach((data) => {
+        cards.forEach((data, idx) => {
           const holder = new THREE.Group();
-          const p = getSurfacePos(data.y, data.angle, 0.26);
+          const p = getSurfacePos(data.y, data.angle, 0.28);
 
           holder.position.copy(p.pos);
           holder.lookAt(p.look);
 
-          const cardMesh = new THREE.Mesh(
-            cardPlaneGeo,
-            new THREE.MeshStandardMaterial({
-              color: data.color,
-              emissive: data.color,
-              emissiveIntensity: 0.38,
-              roughness: 0.28
-            })
-          );
+          const tex = tagTextures[data.designIndex % tagTextures.length];
+          const cardMat = new THREE.MeshStandardMaterial({
+            map: tex,
+            transparent: true,
+            alphaTest: 0.1,
+            emissive: data.claimed ? 0xfff8e7 : 0xffdf5d,
+            emissiveIntensity: data.claimed ? 0.32 : 0.45,
+            roughness: 0.32
+          });
+
+          const cardMesh = new THREE.Mesh(cardPlaneGeo, cardMat);
           holder.add(cardMesh);
+
+          // 未認領小卡加上金色外發光光暈，誘使點擊；已認領則不閃爍
+          let glowSprite = null;
+          if (!data.claimed) {
+            glowSprite = new THREE.Sprite(
+              new THREE.SpriteMaterial({
+                map: sparkleTex,
+                color: 0xffe066,
+                transparent: true,
+                opacity: 0.75,
+                blending: THREE.AdditiveBlending,
+                depthWrite: false
+              })
+            );
+            glowSprite.scale.set(0.95, 1.15, 1);
+            glowSprite.position.z = 0.04;
+            holder.add(glowSprite);
+          }
 
           const hitMesh = new THREE.Mesh(hitAreaGeo, new THREE.MeshBasicMaterial({ visible: false }));
           hitMesh.userData = { cardData: data };
@@ -946,6 +1434,14 @@
 
           cardMeshes.push(hitMesh);
           cardGroup.add(holder);
+
+          animatedCards.push({
+            holder,
+            cardMat,
+            glowSprite,
+            claimed: data.claimed,
+            phase: idx * 1.3
+          });
         });
       }
 
@@ -1037,7 +1533,7 @@
             currentSelectedCard.claimed = true;
             syncModalStatusUI(currentSelectedCard);
             claimFeedback.style.color = '#15803d';
-            claimFeedback.textContent = '✅ 認領成功！卡片已寄至你的信箱，樹上卡片已轉為紅色。';
+            claimFeedback.textContent = '✅ 認領成功！卡片已寄至你的信箱，吊牌已轉為恆亮。';
 
             renderWishCardsOnTree(buildPositionedCards(positionedCards));
           }
@@ -1102,7 +1598,18 @@
       function animate() {
         requestAnimationFrame(animate);
         const t = clock.getElapsedTime();
+
+        // 樹頂立體星星旋轉與呼吸閃爍
         topStar.rotation.y = t * 1.1;
+        const starPulse = 0.5 + 0.5 * Math.sin(t * 4.2);
+        starMat.emissiveIntensity = 0.45 + starPulse * 0.75;
+        starHalo.material.opacity = 0.45 + starPulse * 0.55;
+        const haloScale = 1.85 + starPulse * 0.55;
+        starHalo.scale.set(haloScale, haloScale, 1);
+        starLight.intensity = 1.0 + starPulse * 0.9;
+
+        // 頂端 Merry Christmas 掛牌微擺動
+        merrySign.rotation.z = Math.sin(t * 1.8) * 0.04;
 
         // 雪花緩緩飄落
         const posAttr = snowPoints.geometry.attributes.position;
@@ -1113,8 +1620,21 @@
         }
         posAttr.needsUpdate = true;
 
-        cardGroup.children.forEach((holder, idx) => {
-          holder.rotation.z = Math.sin(t * 2.2 + idx) * 0.08;
+        // 小卡微晃與發光狀態（未認領閃爍發光、已認領恆亮）
+        animatedCards.forEach((item) => {
+          item.holder.rotation.z = Math.sin(t * 2.2 + item.phase) * 0.07;
+
+          if (!item.claimed) {
+            const blink = 0.5 + 0.5 * Math.sin(t * 4.5 + item.phase);
+            item.cardMat.emissiveIntensity = 0.15 + blink * 0.65;
+            if (item.glowSprite) {
+              item.glowSprite.material.opacity = 0.25 + blink * 0.7;
+              const s = 0.85 + blink * 0.35;
+              item.glowSprite.scale.set(s, s * 1.2, 1);
+            }
+          } else {
+            item.cardMat.emissiveIntensity = 0.32;
+          }
         });
 
         controls.update();
