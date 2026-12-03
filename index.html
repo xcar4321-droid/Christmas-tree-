@@ -280,4 +280,505 @@
       <h1>🎄 線上許願聖誕樹</h1>
       <p>鮮豔色為待認領・紅色為已認領</p>
     </div>
-    <a id="open-form-btn" class="wish-btn" href="https://forms.gle/8pozPPvPjnM4DuAk8" target="_blank
+    <a id="open-form-btn" class="wish-btn" href="https://forms.gle/8pozPPvPjnM4DuAk8" target="_blank" rel="noopener">✍️ 我要許願</a>
+  </div>
+
+  <div id="canvas-container"></div>
+
+  <div class="footer-hint">👆 滑動旋轉 ・ 點擊小卡查看與認領</div>
+
+  <div id="error-box"></div>
+
+  <div class="modal-overlay" id="card-modal">
+    <div class="wish-card">
+      <div class="card-top-row">
+        <div class="card-badge" id="modal-tag">許願小卡 #1</div>
+        <div class="status-pill status-available" id="modal-status">待認領</div>
+      </div>
+
+      <div class="card-section-label">🎁 我想收到的禮物</div>
+      <div class="card-gift" id="modal-gift">載入中...</div>
+
+      <div class="card-section-label">💬 原因 / 我想說</div>
+      <div class="card-message" id="modal-message">載入中...</div>
+
+      <div class="claim-box" id="claim-box">
+        <div class="card-section-label">✉️ 輸入 Email 接收完整卡片與寄送地址</div>
+        <input type="email" id="claimer-email" class="claim-input" placeholder="name@example.com" />
+        <div class="claim-feedback" id="claim-feedback"></div>
+        <button class="action-btn submit-claim-btn" id="submit-claim-btn" style="width:100%;">確認認領並寄出卡片</button>
+      </div>
+
+      <div class="btn-row">
+        <button class="action-btn claim-btn" id="open-claim-btn">我要認領</button>
+        <button class="action-btn close-btn" id="close-modal-btn">關閉</button>
+      </div>
+    </div>
+  </div>
+
+  <script type="importmap">
+    {
+      "imports": {
+        "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js",
+        "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"
+      }
+    }
+  </script>
+
+  <script type="module">
+    import * as THREE from 'three';
+    import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+
+    const GOOGLE_FORM_URL = 'https://forms.gle/8pozPPvPjnM4DuAk8';
+    const GOOGLE_SHEET_CSV_URL = 'https://docs.google.com/spreadsheets/d/e/2PACX-1vSIZ7UzjvwML4QrJRP5f5ga4rWVmrdeRAE5UmFkEUYn0KXwN3_SJxEeqO-nH4DlruFYndqplwTWJGUY/pub?output=csv';
+    const APPS_SCRIPT_URL = 'https://script.google.com/macros/s/AKfycby2Vo4SJkqGs6lUgrTnAUewwwjX5zpEpUPQDB2kXTxaPo1TaHAeEEIxb42HZ9Zer0l6fA/exec';
+
+    document.getElementById('open-form-btn').href = GOOGLE_FORM_URL;
+
+    const unclaimedColors = ['#ffd60a', '#00b4d8', '#ff7b00', '#06d6a0', '#ff4d8d', '#9b5de5'];
+    const claimedColor = '#ef4444';
+
+    const fallbackCards = [
+      { number: 1, gift: '保暖羽絨外套', reason: '希望冬天騎車或出門都能暖暖的！', claimed: false },
+      { number: 2, gift: '無線藍牙耳機', reason: '通勤與讀書時想聽音樂專心一點。', claimed: false },
+      { number: 3, gift: '超多肉乾大禮包', reason: '汪！希望每天都有吃不完的肉乾！', claimed: true }
+    ];
+
+    let positionedCards = [];
+    let currentSelectedCard = null;
+
+    function parseCSV(text) {
+      const rows = [];
+      let row = [];
+      let cell = '';
+      let inQuotes = false;
+
+      for (let i = 0; i < text.length; i++) {
+        const ch = text[i];
+        const next = text[i + 1];
+
+        if (inQuotes) {
+          if (ch === '"' && next === '"') {
+            cell += '"';
+            i++;
+          } else if (ch === '"') {
+            inQuotes = false;
+          } else {
+            cell += ch;
+          }
+        } else {
+          if (ch === '"') {
+            inQuotes = true;
+          } else if (ch === ',') {
+            row.push(cell.trim());
+            cell = '';
+          } else if (ch === '\r' && next === '\n') {
+            row.push(cell.trim());
+            rows.push(row);
+            row = [];
+            cell = '';
+            i++;
+          } else if (ch === '\n' || ch === '\r') {
+            row.push(cell.trim());
+            rows.push(row);
+            row = [];
+            cell = '';
+          } else {
+            cell += ch;
+          }
+        }
+      }
+      if (cell.length > 0 || row.length > 0) {
+        row.push(cell.trim());
+        rows.push(row);
+      }
+      return rows.filter(r => r.some(c => c !== ''));
+    }
+
+    async function loadWishCardsFromSheet() {
+      if (!GOOGLE_SHEET_CSV_URL) return fallbackCards;
+
+      const cacheBuster = GOOGLE_SHEET_CSV_URL.includes('?')
+        ? `${GOOGLE_SHEET_CSV_URL}&t=${Date.now()}`
+        : `${GOOGLE_SHEET_CSV_URL}?t=${Date.now()}`;
+
+      const res = await fetch(cacheBuster);
+      if (!res.ok) throw new Error('無法讀取 Google 表單資料');
+
+      const rows = parseCSV(await res.text());
+      if (rows.length <= 1) return fallbackCards;
+
+      const headers = rows[0].map(h => h.replace(/\s+/g, ''));
+      const giftIdx = headers.findIndex(h => h.includes('我想收到的禮物') || h.includes('禮物'));
+      const reasonIdx = headers.findIndex(h => h.includes('原因') || h.includes('我想說'));
+      const statusIdx = headers.findIndex(h => h.includes('認領狀態') || h.includes('狀態'));
+
+      const parsed = [];
+      for (let i = 1; i < rows.length; i++) {
+        const r = rows[i];
+        const gift = giftIdx >= 0 ? (r[giftIdx] || '') : (r[1] || '');
+        const reason = reasonIdx >= 0 ? (r[reasonIdx] || '') : (r[2] || '');
+        const status = statusIdx >= 0 ? (r[statusIdx] || '') : '';
+
+        if (!gift && !reason) continue;
+
+        parsed.push({
+          number: parsed.length + 1,
+          gift: gift || '（未填寫禮物）',
+          reason: reason || '（未填寫原因 / 我想說）',
+          claimed: status.includes('已認領')
+        });
+      }
+
+      return parsed.length > 0 ? parsed : fallbackCards;
+    }
+
+    function buildPositionedCards(rawCards) {
+      const total = rawCards.length;
+      let unclaimedCounter = 0;
+
+      return rawCards.map((item, idx) => {
+        const ratio = total === 1 ? 0.5 : idx / Math.max(1, total - 1);
+        const y = Number((4.7 - ratio * 2.9 + ((idx % 2 === 0 ? 1 : -1) * 0.15)).toFixed(2));
+        const clampedY = Math.max(1.65, Math.min(4.85, y));
+        const angle = (idx * 137.5) % 360;
+
+        let color;
+        if (item.claimed) {
+          color = claimedColor;
+        } else {
+          color = unclaimedColors[unclaimedCounter % unclaimedColors.length];
+          unclaimedCounter++;
+        }
+
+        return {
+          ...item,
+          y: clampedY,
+          angle,
+          color
+        };
+      });
+    }
+
+    const errorBox = document.getElementById('error-box');
+    function showError(msg) {
+      errorBox.style.display = 'block';
+      errorBox.textContent = msg;
+    }
+
+    try {
+      const container = document.getElementById('canvas-container');
+      const scene = new THREE.Scene();
+      scene.fog = new THREE.FogExp2(0x0b1522, 0.035);
+
+      const camera = new THREE.PerspectiveCamera(45, window.innerWidth / window.innerHeight, 0.1, 100);
+      camera.position.set(0, 3.2, 9.5);
+
+      const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
+      renderer.setSize(window.innerWidth, window.innerHeight);
+      renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+      container.appendChild(renderer.domElement);
+
+      const controls = new OrbitControls(camera, renderer.domElement);
+      controls.target.set(0, 3.0, 0);
+      controls.enableDamping = true;
+      controls.dampingFactor = 0.06;
+      controls.enablePan = false;
+      controls.minDistance = 5.5;
+      controls.maxDistance = 13;
+
+      const fixedPolarAngle = Math.PI / 2 - 0.05;
+      controls.minPolarAngle = fixedPolarAngle;
+      controls.maxPolarAngle = fixedPolarAngle;
+      controls.update();
+
+      scene.add(new THREE.AmbientLight(0xffffff, 0.85));
+
+      const dirLight = new THREE.DirectionalLight(0xfff4d6, 1.4);
+      dirLight.position.set(5, 10, 7);
+      scene.add(dirLight);
+
+      const backLight = new THREE.DirectionalLight(0x6ea8fe, 0.6);
+      backLight.position.set(-5, 4, -6);
+      scene.add(backLight);
+
+      const treeGroup = new THREE.Group();
+      scene.add(treeGroup);
+
+      const trunk = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.35, 0.5, 1.4, 16),
+        new THREE.MeshStandardMaterial({ color: 0x4a2e1b, roughness: 0.9 })
+      );
+      trunk.position.y = 0.7;
+      treeGroup.add(trunk);
+
+      const base = new THREE.Mesh(
+        new THREE.CylinderGeometry(2.6, 2.8, 0.25, 32),
+        new THREE.MeshStandardMaterial({ color: 0xe2e8f0, roughness: 0.7 })
+      );
+      base.position.y = 0.12;
+      treeGroup.add(base);
+
+      const foliageMat = new THREE.MeshStandardMaterial({
+        color: 0x165b33,
+        roughness: 0.75,
+        metalness: 0.05
+      });
+
+      [
+        { radius: 2.2, height: 2.2, y: 2.1 },
+        { radius: 1.75, height: 2.0, y: 3.2 },
+        { radius: 1.3, height: 1.8, y: 4.2 },
+        { radius: 0.85, height: 1.5, y: 5.05 }
+      ].forEach(layer => {
+        const cone = new THREE.Mesh(
+          new THREE.ConeGeometry(layer.radius, layer.height, 24),
+          foliageMat
+        );
+        cone.position.y = layer.y;
+        treeGroup.add(cone);
+      });
+
+      const topStar = new THREE.Mesh(
+        new THREE.OctahedronGeometry(0.42, 0),
+        new THREE.MeshStandardMaterial({
+          color: 0xffd700,
+          emissive: 0xffaa00,
+          emissiveIntensity: 0.6,
+          roughness: 0.2
+        })
+      );
+      topStar.position.y = 6.0;
+      treeGroup.add(topStar);
+
+      const decoGeo = new THREE.SphereGeometry(0.08, 12, 12);
+      const decoColors = [0xffd166, 0xffffff, 0xff6b6b];
+      for (let i = 0; i < 36; i++) {
+        const y = 1.4 + (i / 36) * 4.1;
+        const maxR = 2.15 * (1 - (y - 1.2) / 4.8);
+        const theta = i * 2.4;
+        const bulb = new THREE.Mesh(
+          decoGeo,
+          new THREE.MeshStandardMaterial({
+            color: decoColors[i % decoColors.length],
+            emissive: decoColors[i % decoColors.length],
+            emissiveIntensity: 0.4
+          })
+        );
+        bulb.position.set(Math.cos(theta) * (maxR + 0.05), y, Math.sin(theta) * (maxR + 0.05));
+        treeGroup.add(bulb);
+      }
+
+      const cardMeshes = [];
+      const cardGroup = new THREE.Group();
+      treeGroup.add(cardGroup);
+
+      const cardPlaneGeo = new THREE.BoxGeometry(0.32, 0.42, 0.04);
+      const hitAreaGeo = new THREE.SphereGeometry(0.36, 12, 12);
+
+      function renderWishCardsOnTree(cards) {
+        positionedCards = cards;
+        cardMeshes.length = 0;
+        while (cardGroup.children.length > 0) {
+          cardGroup.remove(cardGroup.children[0]);
+        }
+
+        cards.forEach((data) => {
+          const holder = new THREE.Group();
+          const normalizedH = Math.max(0, Math.min(1, (data.y - 1.2) / 4.7));
+          const surfaceRadius = 2.25 * (1 - normalizedH * 0.85) + 0.18;
+          const rad = THREE.MathUtils.degToRad(data.angle);
+
+          holder.position.set(Math.cos(rad) * surfaceRadius, data.y, Math.sin(rad) * surfaceRadius);
+          holder.lookAt(Math.cos(rad) * (surfaceRadius + 2), data.y, Math.sin(rad) * (surfaceRadius + 2));
+
+          const cardMesh = new THREE.Mesh(
+            cardPlaneGeo,
+            new THREE.MeshStandardMaterial({
+              color: data.color,
+              emissive: data.color,
+              emissiveIntensity: 0.35,
+              roughness: 0.3
+            })
+          );
+          holder.add(cardMesh);
+
+          const hitMesh = new THREE.Mesh(hitAreaGeo, new THREE.MeshBasicMaterial({ visible: false }));
+          hitMesh.userData = { cardData: data };
+          holder.add(hitMesh);
+
+          cardMeshes.push(hitMesh);
+          cardGroup.add(holder);
+        });
+      }
+
+      renderWishCardsOnTree(buildPositionedCards(fallbackCards));
+
+      loadWishCardsFromSheet()
+        .then(rawCards => renderWishCardsOnTree(buildPositionedCards(rawCards)))
+        .catch(() => {});
+
+      const modal = document.getElementById('card-modal');
+      const modalTag = document.getElementById('modal-tag');
+      const modalStatus = document.getElementById('modal-status');
+      const modalGift = document.getElementById('modal-gift');
+      const modalMessage = document.getElementById('modal-message');
+      const claimBox = document.getElementById('claim-box');
+      const claimerEmailInput = document.getElementById('claimer-email');
+      const claimFeedback = document.getElementById('claim-feedback');
+      const openClaimBtn = document.getElementById('open-claim-btn');
+      const submitClaimBtn = document.getElementById('submit-claim-btn');
+      const closeModalBtn = document.getElementById('close-modal-btn');
+
+      function syncModalStatusUI(card) {
+        if (card.claimed) {
+          modalStatus.textContent = '已認領';
+          modalStatus.className = 'status-pill status-claimed';
+          openClaimBtn.style.display = 'none';
+          claimBox.classList.remove('active');
+        } else {
+          modalStatus.textContent = '待認領';
+          modalStatus.className = 'status-pill status-available';
+          openClaimBtn.style.display = claimBox.classList.contains('active') ? 'none' : 'block';
+        }
+      }
+
+      function openWishCard(data) {
+        currentSelectedCard = data;
+        modalTag.textContent = `許願小卡 #${data.number}`;
+        modalGift.textContent = data.gift;
+        modalMessage.textContent = data.reason;
+        claimerEmailInput.value = '';
+        claimFeedback.textContent = '';
+        claimFeedback.style.color = '#b91c1c';
+        claimBox.classList.remove('active');
+        syncModalStatusUI(data);
+        modal.classList.add('active');
+      }
+
+      openClaimBtn.addEventListener('click', () => {
+        openClaimBtn.style.display = 'none';
+        claimBox.classList.add('active');
+        claimerEmailInput.focus();
+      });
+
+      submitClaimBtn.addEventListener('click', async () => {
+        if (!currentSelectedCard || currentSelectedCard.claimed) return;
+
+        const email = claimerEmailInput.value.trim();
+        if (!email || !email.includes('@')) {
+          claimFeedback.style.color = '#b91c1c';
+          claimFeedback.textContent = '請輸入正確的 Email 格式。';
+          return;
+        }
+
+        if (!APPS_SCRIPT_URL || APPS_SCRIPT_URL.includes('你的AppsScript部署ID')) {
+          claimFeedback.style.color = '#b91c1c';
+          claimFeedback.textContent = '尚未設定 Google Apps Script 網址，無法寄出卡片。';
+          return;
+        }
+
+        submitClaimBtn.disabled = true;
+        submitClaimBtn.textContent = '寄送中...';
+        claimFeedback.textContent = '';
+
+        try {
+          const res = await fetch(APPS_SCRIPT_URL, {
+            method: 'POST',
+            headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+            body: JSON.stringify({
+              cardNumber: currentSelectedCard.number,
+              email: email
+            })
+          });
+
+          const result = await res.json();
+          if (!result.ok) {
+            claimFeedback.style.color = '#b91c1c';
+            claimFeedback.textContent = result.message || '認領失敗，請稍後再試。';
+          } else {
+            currentSelectedCard.claimed = true;
+            syncModalStatusUI(currentSelectedCard);
+            claimFeedback.style.color = '#15803d';
+            claimFeedback.textContent = '✅ 認領成功！卡片已寄至你的信箱，樹上卡片已轉為紅色。';
+
+            renderWishCardsOnTree(buildPositionedCards(positionedCards));
+          }
+        } catch (err) {
+          claimFeedback.style.color = '#b91c1c';
+          claimFeedback.textContent = '連線失敗，請確認 Apps Script 部署網址與「所有人」權限設定。';
+        } finally {
+          submitClaimBtn.disabled = false;
+          submitClaimBtn.textContent = '確認認領並寄出卡片';
+        }
+      });
+
+      closeModalBtn.addEventListener('click', () => {
+        claimFeedback.style.color = '#b91c1c';
+        modal.classList.remove('active');
+      });
+
+      modal.addEventListener('click', (e) => {
+        if (e.target === modal) {
+          claimFeedback.style.color = '#b91c1c';
+          modal.classList.remove('active');
+        }
+      });
+
+      const raycaster = new THREE.Raycaster();
+      const pointer = new THREE.Vector2();
+      let downPos = { x: 0, y: 0 };
+      let downTime = 0;
+
+      renderer.domElement.addEventListener('pointerdown', (e) => {
+        downPos = { x: e.clientX, y: e.clientY };
+        downTime = performance.now();
+      });
+
+      renderer.domElement.addEventListener('pointerup', (e) => {
+        if (modal.classList.contains('active')) return;
+
+        const moveDist = Math.hypot(e.clientX - downPos.x, e.clientY - downPos.y);
+        const elapsed = performance.now() - downTime;
+
+        if (moveDist < 10 && elapsed < 400) {
+          const rect = renderer.domElement.getBoundingClientRect();
+          pointer.x = ((e.clientX - rect.left) / rect.width) * 2 - 1;
+          pointer.y = -((e.clientY - rect.top) / rect.height) * 2 + 1;
+
+          raycaster.setFromCamera(pointer, camera);
+          const intersects = raycaster.intersectObjects(cardMeshes, false);
+
+          if (intersects.length > 0) {
+            openWishCard(intersects[0].object.userData.cardData);
+          }
+        }
+      });
+
+      window.addEventListener('resize', () => {
+        camera.aspect = window.innerWidth / window.innerHeight;
+        camera.updateProjectionMatrix();
+        renderer.setSize(window.innerWidth, window.innerHeight);
+      });
+
+      const clock = new THREE.Clock();
+      function animate() {
+        requestAnimationFrame(animate);
+        const t = clock.getElapsedTime();
+        topStar.rotation.y = t * 1.2;
+
+        cardGroup.children.forEach((holder, idx) => {
+          holder.rotation.z = Math.sin(t * 2.2 + idx) * 0.08;
+        });
+
+        controls.update();
+        renderer.render(scene, camera);
+      }
+
+      animate();
+    } catch (err) {
+      showError('3D 場景載入發生錯誤：' + err.message);
+    }
+  </script>
+</body>
+</html>
