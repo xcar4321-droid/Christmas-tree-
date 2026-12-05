@@ -366,7 +366,6 @@
     const GOOGLE_SHEET_CSV_URL = 'https://docs.google.com/spreadsheets/d/e/2PACX-1vSIZ7UzjvwML4QrJRP5f5ga4rWVmrdeRAE5UmFkEUYn0KXwN3_SJxEeqO-nH4DlruFYndqplwTWJGUY/pub?output=csv';
     const APPS_SCRIPT_URL = 'https://script.google.com/macros/s/AKfycby2Vo4SJkqGs6lUgrTnAUewwwjX5zpEpUPQDB2kXTxaPo1TaHAeEEIxb42HZ9Zer0l6fA/exec';
 
-    // 判斷目前階段（以台灣時間 UTC+8 為準，亦支援網址參數 ?mode=collect 或 ?mode=claim 預覽）
     function getCurrentEventPhase() {
       const params = new URLSearchParams(window.location.search);
       const override = params.get('mode');
@@ -374,32 +373,26 @@
         return override;
       }
 
-      // 換算成台灣時間 (UTC+8)
       const now = new Date();
       const utcMs = now.getTime() + now.getTimezoneOffset() * 60000;
       const twDate = new Date(utcMs + 8 * 3600000);
-      const month = twDate.getMonth() + 1; // 1-12
+      const month = twDate.getMonth() + 1;
       const day = twDate.getDate();
 
-      // 12/5 - 12/10：募集期
       if (month === 12 && day >= 5 && day <= 10) {
         return 'collect';
       }
-      // 12/11 - 12/13：認領期
       if (month === 12 && day >= 11 && day <= 13) {
         return 'claim';
       }
-      // 12/14 之後：活動結束
       if (month === 12 && day >= 14) {
         return 'ended';
       }
-      // 12/5 之前預設為募集期
       return 'collect';
     }
 
     const CURRENT_PHASE = getCurrentEventPhase();
 
-    // 套用各階段的標題與底部版面
     function applyPhaseLayout() {
       const subtitleEl = document.getElementById('header-subtitle');
       const bottomAreaEl = document.getElementById('bottom-area');
@@ -880,13 +873,14 @@
       controls.target.set(0, 2.85, 0);
       controls.enableDamping = true;
       controls.dampingFactor = 0.06;
-      controls.enablePan = false;
-      controls.minDistance = 5.5;
+      // 開放上下仰角與視角平移（方便滑動至樹頂或樹底）
+      controls.enablePan = true;
+      controls.screenSpacePanning = true;
+      controls.panSpeed = 0.85;
+      controls.minPolarAngle = 0.35;
+      controls.maxPolarAngle = Math.PI / 2 - 0.02;
+      controls.minDistance = 4.8;
       controls.maxDistance = 14;
-
-      const fixedPolarAngle = Math.PI / 2 - 0.06;
-      controls.minPolarAngle = fixedPolarAngle;
-      controls.maxPolarAngle = fixedPolarAngle;
       controls.update();
 
       scene.add(new THREE.AmbientLight(0xe0f2fe, 1.0));
@@ -1378,6 +1372,151 @@
         return g;
       }
 
+      // 四目黑毛柴犬
+      function createBlackTanShiba() {
+        const g = new THREE.Group();
+        const blackFur = new THREE.MeshStandardMaterial({ color: 0x1e242b, roughness: 0.72 });
+        const tanMark = new THREE.MeshStandardMaterial({ color: 0xd99b43, roughness: 0.65 });
+        const noseMat = new THREE.MeshStandardMaterial({ color: 0x0f172a, roughness: 0.35 });
+
+        const body = new THREE.Mesh(new THREE.CapsuleGeometry(0.15, 0.24, 6, 12), blackFur);
+        body.rotation.z = Math.PI / 2;
+        body.position.set(0, 0.3, 0);
+
+        // 胸前棕黃斑
+        const chest = new THREE.Mesh(new THREE.SphereGeometry(0.11, 12, 12), tanMark);
+        chest.scale.set(0.7, 1.1, 0.95);
+        chest.position.set(0.18, 0.28, 0);
+
+        // 四肢（帶棕黃襪子感）
+        [
+          [-0.13, 0.13, 0.08],
+          [-0.13, 0.13, -0.08],
+          [0.13, 0.13, 0.08],
+          [0.13, 0.13, -0.08]
+        ].forEach(([lx, ly, lz]) => {
+          const leg = new THREE.Mesh(new THREE.CylinderGeometry(0.036, 0.03, 0.24, 8), blackFur);
+          leg.position.set(lx, ly, lz);
+          const paw = new THREE.Mesh(new THREE.SphereGeometry(0.035, 8, 8), tanMark);
+          paw.position.set(lx, 0.03, lz);
+          g.add(leg, paw);
+        });
+
+        // 柴犬頭部
+        const head = new THREE.Mesh(new THREE.SphereGeometry(0.155, 16, 16), blackFur);
+        head.position.set(0.22, 0.49, 0);
+
+        // 棕黃口吻與臉頰斑紋
+        const muzzle = new THREE.Mesh(new THREE.ConeGeometry(0.085, 0.14, 12), tanMark);
+        muzzle.rotation.z = -Math.PI / 2;
+        muzzle.position.set(0.35, 0.46, 0);
+
+        const cheekL = new THREE.Mesh(new THREE.SphereGeometry(0.055, 10, 10), tanMark);
+        cheekL.position.set(0.27, 0.44, 0.11);
+        const cheekR = new THREE.Mesh(new THREE.SphereGeometry(0.055, 10, 10), tanMark);
+        cheekR.position.set(0.27, 0.44, -0.11);
+
+        // 四目（眉毛上方兩點）
+        const browL = new THREE.Mesh(new THREE.SphereGeometry(0.024, 8, 8), tanMark);
+        browL.position.set(0.31, 0.56, 0.055);
+        const browR = new THREE.Mesh(new THREE.SphereGeometry(0.024, 8, 8), tanMark);
+        browR.position.set(0.31, 0.56, -0.055);
+
+        // 眼睛與鼻頭
+        const eyeL = new THREE.Mesh(new THREE.SphereGeometry(0.018, 8, 8), noseMat);
+        eyeL.position.set(0.34, 0.51, 0.062);
+        const eyeR = new THREE.Mesh(new THREE.SphereGeometry(0.018, 8, 8), noseMat);
+        eyeR.position.set(0.34, 0.51, -0.062);
+        const nose = new THREE.Mesh(new THREE.SphereGeometry(0.024, 8, 8), noseMat);
+        nose.position.set(0.42, 0.48, 0);
+
+        // 三角立耳
+        [-0.075, 0.075].forEach(zOff => {
+          const ear = new THREE.Mesh(new THREE.ConeGeometry(0.055, 0.12, 8), blackFur);
+          ear.position.set(0.21, 0.65, zOff);
+          ear.rotation.x = zOff * 2.2;
+          g.add(ear);
+        });
+
+        // 柴犬捲尾
+        const tail = new THREE.Mesh(new THREE.TorusGeometry(0.085, 0.036, 8, 14, Math.PI * 1.65), blackFur);
+        tail.position.set(-0.22, 0.42, 0);
+        tail.rotation.y = Math.PI / 2;
+
+        g.add(body, chest, head, muzzle, cheekL, cheekR, browL, browR, eyeL, eyeR, nose, tail);
+        return g;
+      }
+
+      // 四目黑毛松鼠博美
+      function createBlackTanPomSquirrel() {
+        const g = new THREE.Group();
+        const fluffyBlack = new THREE.MeshStandardMaterial({ color: 0x181c22, roughness: 0.85 });
+        const tanMark = new THREE.MeshStandardMaterial({ color: 0xe0a44b, roughness: 0.65 });
+        const noseMat = new THREE.MeshStandardMaterial({ color: 0x090d16, roughness: 0.3 });
+
+        // 蓬鬆圓潤身軀
+        const body = new THREE.Mesh(new THREE.SphereGeometry(0.18, 16, 16), fluffyBlack);
+        body.scale.set(1.15, 0.95, 1.0);
+        body.position.set(0, 0.25, 0);
+
+        // 蓬鬆頭部
+        const head = new THREE.Mesh(new THREE.SphereGeometry(0.165, 16, 16), fluffyBlack);
+        head.scale.set(1.05, 1.0, 1.05);
+        head.position.set(0.19, 0.44, 0);
+
+        // 棕黃口吻與臉頰點綴
+        const muzzle = new THREE.Mesh(new THREE.SphereGeometry(0.058, 12, 12), tanMark);
+        muzzle.scale.set(1.25, 0.85, 0.95);
+        muzzle.position.set(0.32, 0.41, 0);
+
+        const cheekL = new THREE.Mesh(new THREE.SphereGeometry(0.048, 10, 10), tanMark);
+        cheekL.position.set(0.25, 0.39, 0.095);
+        const cheekR = new THREE.Mesh(new THREE.SphereGeometry(0.048, 10, 10), tanMark);
+        cheekR.position.set(0.25, 0.39, -0.095);
+
+        // 四目眉點
+        const browL = new THREE.Mesh(new THREE.SphereGeometry(0.022, 8, 8), tanMark);
+        browL.position.set(0.28, 0.51, 0.05);
+        const browR = new THREE.Mesh(new THREE.SphereGeometry(0.022, 8, 8), tanMark);
+        browR.position.set(0.28, 0.51, -0.05);
+
+        // 眼睛與鼻頭
+        const eyeL = new THREE.Mesh(new THREE.SphereGeometry(0.018, 8, 8), noseMat);
+        eyeL.position.set(0.31, 0.46, 0.058);
+        const eyeR = new THREE.Mesh(new THREE.SphereGeometry(0.018, 8, 8), noseMat);
+        eyeR.position.set(0.31, 0.46, -0.058);
+        const nose = new THREE.Mesh(new THREE.SphereGeometry(0.02, 8, 8), noseMat);
+        nose.position.set(0.37, 0.43, 0);
+
+        // 小巧立耳
+        [-0.068, 0.068].forEach(zOff => {
+          const ear = new THREE.Mesh(new THREE.ConeGeometry(0.048, 0.095, 8), fluffyBlack);
+          ear.position.set(0.18, 0.59, zOff);
+          ear.rotation.x = zOff * 1.8;
+          g.add(ear);
+        });
+
+        // 小腿
+        [
+          [-0.09, 0.09, 0.075],
+          [-0.09, 0.09, -0.075],
+          [0.1, 0.09, 0.075],
+          [0.1, 0.09, -0.075]
+        ].forEach(([lx, ly, lz]) => {
+          const leg = new THREE.Mesh(new THREE.CylinderGeometry(0.032, 0.028, 0.16, 8), fluffyBlack);
+          leg.position.set(lx, ly, lz);
+          g.add(leg);
+        });
+
+        // 松鼠博美大蓬鬆向上捲尾
+        const tailPlume = new THREE.Mesh(new THREE.CapsuleGeometry(0.11, 0.24, 8, 14), fluffyBlack);
+        tailPlume.position.set(-0.22, 0.44, 0);
+        tailPlume.rotation.z = 0.55;
+
+        g.add(body, head, muzzle, cheekL, cheekR, browL, browR, eyeL, eyeR, nose, tailPlume);
+        return g;
+      }
+
       const snowman = createSnowman();
       snowman.position.set(-1.55, 0.15, 1.45);
       snowman.rotation.y = 0.45;
@@ -1388,9 +1527,20 @@
       reindeer.rotation.y = -2.1;
       basePropsGroup.add(reindeer);
 
+      // 四目黑毛柴犬 & 四目黑毛松鼠博美（放置在聖誕樹前方雪地）
+      const blackShiba = createBlackTanShiba();
+      blackShiba.position.set(0.45, 0.14, 2.05);
+      blackShiba.rotation.y = -0.35;
+      basePropsGroup.add(blackShiba);
+
+      const blackPomSquirrel = createBlackTanPomSquirrel();
+      blackPomSquirrel.position.set(-0.45, 0.14, 2.08);
+      blackPomSquirrel.rotation.y = 0.35;
+      basePropsGroup.add(blackPomSquirrel);
+
       const gingerbread1 = createGingerbreadMan();
-      gingerbread1.position.set(-0.75, 0.16, 1.85);
-      gingerbread1.rotation.y = 0.2;
+      gingerbread1.position.set(-1.05, 0.16, 1.78);
+      gingerbread1.rotation.y = 0.25;
       basePropsGroup.add(gingerbread1);
 
       const gingerbread2 = createGingerbreadMan();
@@ -1399,9 +1549,9 @@
       basePropsGroup.add(gingerbread2);
 
       const giftSpecs = [
-        { pos: [0.65, 0.16, 1.75], size: [0.46, 0.4, 0.46], col: 0xdc2626, rib: 0xfacc15, rot: 0.3 },
-        { pos: [1.05, 0.16, 1.55], size: [0.34, 0.3, 0.34], col: 0x2563eb, rib: 0xffffff, rot: -0.4 },
-        { pos: [-1.1, 0.16, 1.7], size: [0.38, 0.32, 0.38], col: 0x16a34a, rib: 0xef4444, rot: 0.5 },
+        { pos: [1.05, 0.16, 1.65], size: [0.42, 0.36, 0.42], col: 0xdc2626, rib: 0xfacc15, rot: 0.3 },
+        { pos: [1.38, 0.16, 1.48], size: [0.32, 0.28, 0.32], col: 0x2563eb, rib: 0xffffff, rot: -0.4 },
+        { pos: [-1.35, 0.16, 1.65], size: [0.36, 0.32, 0.36], col: 0x16a34a, rib: 0xef4444, rot: 0.5 },
         { pos: [-1.85, 0.15, -0.85], size: [0.48, 0.42, 0.48], col: 0x9333ea, rib: 0xfde047, rot: 0.8 },
         { pos: [0.35, 0.15, -1.9], size: [0.44, 0.38, 0.44], col: 0xe11d48, rib: 0xfef08a, rot: 0.2 },
         { pos: [-0.4, 0.15, -1.85], size: [0.36, 0.32, 0.36], col: 0x0284c7, rib: 0xffffff, rot: -0.5 }
@@ -1514,7 +1664,6 @@
           return;
         }
 
-        // 未認領狀態下，依時間階段決定是否開放領取
         if (CURRENT_PHASE === 'collect') {
           modalStatus.textContent = '募集中（12/11 開放認領）';
           modalStatus.className = 'status-pill status-pending';
@@ -1694,6 +1843,10 @@
         });
 
         controls.update();
+        // 限制焦點高度與左右偏移，避免平移時滑出畫面太遠
+        controls.target.y = THREE.MathUtils.clamp(controls.target.y, 1.2, 5.2);
+        controls.target.x = THREE.MathUtils.clamp(controls.target.x, -2.5, 2.5);
+        camera.position.y = THREE.MathUtils.clamp(camera.position.y, 0.8, 8.8);
         renderer.render(scene, camera);
       }
 
