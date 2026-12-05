@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
-  <title>聖誕送暖，長大後的願望也會實現－線上許願聖誕樹</title>
+  <title>線上許願聖誕樹</title>
   <style>
     * {
       box-sizing: border-box;
@@ -35,9 +35,8 @@
       right: 16px;
       pointer-events: none;
       display: flex;
-      justify-content: space-between;
+      justify-content: flex-start;
       align-items: flex-start;
-      gap: 10px;
       z-index: 10;
     }
 
@@ -48,56 +47,39 @@
       padding: 12px 16px;
       border-radius: 14px;
       border: 1px solid rgba(255, 255, 255, 0.18);
-      max-width: calc(100% - 110px);
     }
 
     .title-box h1 {
-      font-size: 16px;
+      font-size: 18px;
       font-weight: 700;
-      line-height: 1.35;
-      letter-spacing: 0.4px;
+      letter-spacing: 0.5px;
       color: #ffd86b;
     }
 
-    .title-box p {
-      font-size: 12px;
-      color: #cbd5e1;
-      margin-top: 4px;
+    .bottom-wish-wrap {
+      position: fixed;
+      bottom: 24px;
+      left: 50%;
+      transform: translateX(-50%);
+      z-index: 10;
+      pointer-events: none;
     }
 
     .wish-btn {
       pointer-events: auto;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
       background: linear-gradient(135deg, #e11d48 0%, #be123c 100%);
       color: #fff;
       text-decoration: none;
-      font-size: 13px;
+      font-size: 14px;
       font-weight: 700;
-      padding: 10px 14px;
-      border-radius: 12px;
-      border: 1px solid rgba(255, 255, 255, 0.25);
-      box-shadow: 0 8px 20px rgba(0, 0, 0, 0.35);
-      white-space: nowrap;
-      flex-shrink: 0;
-    }
-
-    .footer-hint {
-      position: fixed;
-      bottom: 20px;
-      left: 50%;
-      transform: translateX(-50%);
-      background: rgba(9, 28, 45, 0.78);
-      backdrop-filter: blur(8px);
-      -webkit-backdrop-filter: blur(8px);
-      padding: 9px 18px;
+      padding: 11px 20px;
       border-radius: 999px;
-      font-size: 12px;
-      color: #e2e8f0;
-      border: 1px solid rgba(255, 255, 255, 0.18);
-      max-width: 92vw;
-      text-align: center;
-      line-height: 1.4;
-      pointer-events: none;
-      z-index: 10;
+      border: 1px solid rgba(255, 255, 255, 0.25);
+      box-shadow: 0 10px 24px rgba(0, 0, 0, 0.4);
+      white-space: nowrap;
     }
 
     .modal-overlay {
@@ -282,15 +264,15 @@
 
   <div class="header-ui">
     <div class="title-box">
-      <h1>🎄 聖誕送暖，長大後的願望也會實現－線上許願聖誕樹</h1>
-      <p>願望小卡募集時間12/5-12/10</p>
+      <h1>🎄 線上許願聖誕樹</h1>
     </div>
-    <a id="open-form-btn" class="wish-btn" href="https://forms.gle/8pozPPvPjnM4DuAk8" target="_blank" rel="noopener">✍️ 我要許願</a>
   </div>
 
   <div id="canvas-container"></div>
 
-  <div class="footer-hint">👆 滑動旋轉聖誕樹，點擊閃爍的吊牌查看大家的願望吧</div>
+  <div class="bottom-wish-wrap">
+    <a id="open-form-btn" class="wish-btn" href="https://forms.gle/8pozPPvPjnM4DuAk8" target="_blank" rel="noopener">✍️ 我要許願</a>
+  </div>
 
   <div id="error-box"></div>
 
@@ -755,7 +737,6 @@
       return new THREE.CanvasTexture(canvas);
     }
 
-    // 純柔和光暈貼圖（無十字星芒線條）
     function createSoftGlowTexture() {
       const canvas = document.createElement('canvas');
       canvas.width = 128;
@@ -937,7 +918,6 @@
       topStar.position.y = 6.02;
       treeGroup.add(topStar);
 
-      // 樹頂純柔和光暈
       const starHalo = new THREE.Sprite(
         new THREE.SpriteMaterial({
           map: softGlowTex,
@@ -1368,7 +1348,6 @@
           const cardMesh = new THREE.Mesh(cardPlaneGeo, cardMat);
           holder.add(cardMesh);
 
-          // 待認領小卡使用無十字的柔和光暈閃爍；認領後不建立閃爍光暈、維持恆亮
           let glowSprite = null;
           if (!data.claimed) {
             glowSprite = new THREE.Sprite(
@@ -1557,7 +1536,6 @@
         requestAnimationFrame(animate);
         const t = clock.getElapsedTime();
 
-        // 樹頂立體星星旋轉與柔和光暈閃爍
         topStar.rotation.y = t * 1.1;
         const starPulse = 0.5 + 0.5 * Math.sin(t * 4.2);
         starMat.emissiveIntensity = 0.45 + starPulse * 0.75;
@@ -1576,7 +1554,6 @@
         }
         posAttr.needsUpdate = true;
 
-        // 待認領卡片：柔和光暈呼吸閃爍；已認領卡片：恆亮
         animatedCards.forEach((item) => {
           item.holder.rotation.z = Math.sin(t * 2.2 + item.phase) * 0.07;
 
