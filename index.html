@@ -47,6 +47,7 @@
       padding: 12px 16px;
       border-radius: 14px;
       border: 1px solid rgba(255, 255, 255, 0.18);
+      max-width: 92vw;
     }
 
     .title-box h1 {
@@ -60,15 +61,19 @@
       font-size: 12px;
       color: #cbd5e1;
       margin-top: 4px;
+      line-height: 1.45;
     }
 
     .bottom-wish-wrap {
       position: fixed;
-      bottom: 24px;
+      bottom: 22px;
       left: 50%;
       transform: translateX(-50%);
       z-index: 10;
       pointer-events: none;
+      width: 92vw;
+      display: flex;
+      justify-content: center;
     }
 
     .wish-btn {
@@ -81,11 +86,26 @@
       text-decoration: none;
       font-size: 14px;
       font-weight: 700;
-      padding: 11px 20px;
+      padding: 11px 22px;
       border-radius: 999px;
       border: 1px solid rgba(255, 255, 255, 0.25);
       box-shadow: 0 10px 24px rgba(0, 0, 0, 0.4);
       white-space: nowrap;
+    }
+
+    .bottom-claim-hint {
+      background: rgba(9, 28, 45, 0.8);
+      backdrop-filter: blur(8px);
+      -webkit-backdrop-filter: blur(8px);
+      padding: 10px 18px;
+      border-radius: 999px;
+      font-size: 12px;
+      color: #fef3c7;
+      border: 1px solid rgba(253, 224, 71, 0.3);
+      text-align: center;
+      line-height: 1.45;
+      max-width: 92vw;
+      box-shadow: 0 8px 20px rgba(0, 0, 0, 0.35);
     }
 
     .modal-overlay {
@@ -161,6 +181,11 @@
       color: #15803d;
     }
 
+    .status-pending {
+      background: #fef3c7;
+      color: #b45309;
+    }
+
     .card-section-label {
       font-size: 12px;
       font-weight: 700;
@@ -186,6 +211,18 @@
       margin-bottom: 14px;
       padding-top: 10px;
       border-top: 1px dashed #cbbba0;
+    }
+
+    .phase-notice {
+      font-size: 12px;
+      color: #92400e;
+      background: #fef3c7;
+      border: 1px solid #f59e0b;
+      padding: 8px 10px;
+      border-radius: 10px;
+      margin-bottom: 10px;
+      text-align: center;
+      font-weight: 600;
     }
 
     .claim-box {
@@ -271,13 +308,13 @@
   <div class="header-ui">
     <div class="title-box">
       <h1>🎄 線上許願聖誕樹</h1>
-      <p>願望小卡募集時間12/5-12/10</p>
+      <p id="header-subtitle">願望小卡募集時間12/5-12/10</p>
     </div>
   </div>
 
   <div id="canvas-container"></div>
 
-  <div class="bottom-wish-wrap">
+  <div class="bottom-wish-wrap" id="bottom-area">
     <a id="open-form-btn" class="wish-btn" href="https://forms.gle/8pozPPvPjnM4DuAk8" target="_blank" rel="noopener">✍️ 我要許願</a>
   </div>
 
@@ -295,6 +332,8 @@
 
       <div class="card-section-label">💬 原因 / 我想說</div>
       <div class="card-message" id="modal-message">載入中...</div>
+
+      <div class="phase-notice" id="phase-notice" style="display:none;"></div>
 
       <div class="claim-box" id="claim-box">
         <div class="card-section-label">✉️ 輸入 Email 接收完整卡片與收件資訊</div>
@@ -327,7 +366,63 @@
     const GOOGLE_SHEET_CSV_URL = 'https://docs.google.com/spreadsheets/d/e/2PACX-1vSIZ7UzjvwML4QrJRP5f5ga4rWVmrdeRAE5UmFkEUYn0KXwN3_SJxEeqO-nH4DlruFYndqplwTWJGUY/pub?output=csv';
     const APPS_SCRIPT_URL = 'https://script.google.com/macros/s/AKfycby2Vo4SJkqGs6lUgrTnAUewwwjX5zpEpUPQDB2kXTxaPo1TaHAeEEIxb42HZ9Zer0l6fA/exec';
 
-    document.getElementById('open-form-btn').href = GOOGLE_FORM_URL;
+    // 判斷目前階段（以台灣時間 UTC+8 為準，亦支援網址參數 ?mode=collect 或 ?mode=claim 預覽）
+    function getCurrentEventPhase() {
+      const params = new URLSearchParams(window.location.search);
+      const override = params.get('mode');
+      if (override === 'collect' || override === 'claim' || override === 'ended') {
+        return override;
+      }
+
+      // 換算成台灣時間 (UTC+8)
+      const now = new Date();
+      const utcMs = now.getTime() + now.getTimezoneOffset() * 60000;
+      const twDate = new Date(utcMs + 8 * 3600000);
+      const month = twDate.getMonth() + 1; // 1-12
+      const day = twDate.getDate();
+
+      // 12/5 - 12/10：募集期
+      if (month === 12 && day >= 5 && day <= 10) {
+        return 'collect';
+      }
+      // 12/11 - 12/13：認領期
+      if (month === 12 && day >= 11 && day <= 13) {
+        return 'claim';
+      }
+      // 12/14 之後：活動結束
+      if (month === 12 && day >= 14) {
+        return 'ended';
+      }
+      // 12/5 之前預設為募集期
+      return 'collect';
+    }
+
+    const CURRENT_PHASE = getCurrentEventPhase();
+
+    // 套用各階段的標題與底部版面
+    function applyPhaseLayout() {
+      const subtitleEl = document.getElementById('header-subtitle');
+      const bottomAreaEl = document.getElementById('bottom-area');
+
+      if (CURRENT_PHASE === 'collect') {
+        subtitleEl.textContent = '願望小卡募集時間12/5-12/10';
+        bottomAreaEl.innerHTML = `
+          <a id="open-form-btn" class="wish-btn" href="${GOOGLE_FORM_URL}" target="_blank" rel="noopener">✍️ 我要許願</a>
+        `;
+      } else if (CURRENT_PHASE === 'claim') {
+        subtitleEl.textContent = '願望小卡認領時間12/11 – 12/13，閃爍小卡表示未認領；恆亮小卡表示已認領';
+        bottomAreaEl.innerHTML = `
+          <div class="bottom-claim-hint">旋轉聖誕樹，點擊閃爍的願望小卡，查看大家的願望，成為他人的聖誕老公公吧！</div>
+        `;
+      } else {
+        subtitleEl.textContent = '願望小卡認領活動已結束，感謝大家的愛心參與 ✨';
+        bottomAreaEl.innerHTML = `
+          <div class="bottom-claim-hint">旋轉聖誕樹，點擊願望小卡一起回顧大家的聖誕願望 🎄</div>
+        `;
+      }
+    }
+
+    applyPhaseLayout();
 
     const fallbackCards = [
       { number: 1, gift: '保暖羽絨外套', reason: '希望冬天騎車或出門都能暖暖的！', claimed: false },
@@ -1400,6 +1495,7 @@
       const modalStatus = document.getElementById('modal-status');
       const modalGift = document.getElementById('modal-gift');
       const modalMessage = document.getElementById('modal-message');
+      const phaseNotice = document.getElementById('phase-notice');
       const claimBox = document.getElementById('claim-box');
       const claimerEmailInput = document.getElementById('claimer-email');
       const claimFeedback = document.getElementById('claim-feedback');
@@ -1408,15 +1504,33 @@
       const closeModalBtn = document.getElementById('close-modal-btn');
 
       function syncModalStatusUI(card) {
+        phaseNotice.style.display = 'none';
+
         if (card.claimed) {
           modalStatus.textContent = '已認領';
           modalStatus.className = 'status-pill status-claimed';
           openClaimBtn.style.display = 'none';
           claimBox.classList.remove('active');
-        } else {
+          return;
+        }
+
+        // 未認領狀態下，依時間階段決定是否開放領取
+        if (CURRENT_PHASE === 'collect') {
+          modalStatus.textContent = '募集中（12/11 開放認領）';
+          modalStatus.className = 'status-pill status-pending';
+          openClaimBtn.style.display = 'none';
+          claimBox.classList.remove('active');
+          phaseNotice.style.display = 'block';
+          phaseNotice.textContent = '🎁 目前為願望募集期間（12/5–12/10），將於 12/11 正式開放認領小卡！';
+        } else if (CURRENT_PHASE === 'claim') {
           modalStatus.textContent = '待認領';
           modalStatus.className = 'status-pill status-available';
           openClaimBtn.style.display = claimBox.classList.contains('active') ? 'none' : 'block';
+        } else {
+          modalStatus.textContent = '認領已結束';
+          modalStatus.className = 'status-pill status-claimed';
+          openClaimBtn.style.display = 'none';
+          claimBox.classList.remove('active');
         }
       }
 
@@ -1434,12 +1548,14 @@
       }
 
       openClaimBtn.addEventListener('click', () => {
+        if (CURRENT_PHASE !== 'claim') return;
         openClaimBtn.style.display = 'none';
         claimBox.classList.add('active');
         claimerEmailInput.focus();
       });
 
       submitClaimBtn.addEventListener('click', async () => {
+        if (CURRENT_PHASE !== 'claim') return;
         if (!currentSelectedCard || currentSelectedCard.claimed) return;
 
         const email = claimerEmailInput.value.trim();
